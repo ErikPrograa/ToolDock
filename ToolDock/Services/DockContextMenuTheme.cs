@@ -1,7 +1,9 @@
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Effects;
+using ToolDock.Interop;
 using ToolDock.Models;
 
 namespace ToolDock.Services;
@@ -9,13 +11,26 @@ namespace ToolDock.Services;
 /// <summary>Shared style for the dock and tray context menus.</summary>
 internal static class DockContextMenuTheme
 {
-    public static void Apply(ContextMenu contextMenu, AppTheme theme)
+    /// <param name="acrylic">Draws the menus like the Windows 11 ones, with acrylic behind them.</param>
+    public static void Apply(ContextMenu contextMenu, AppTheme theme, bool acrylic = false)
     {
         var isDark = theme == AppTheme.Dark;
         var back = isDark ? Color.FromRgb(42, 44, 53) : Color.FromRgb(255, 255, 255);
         var fore = isDark ? Color.FromRgb(243, 243, 243) : Color.FromRgb(26, 26, 26);
         var hover = isDark ? Color.FromRgb(60, 63, 74) : Color.FromRgb(243, 243, 243);
         var border = isDark ? Color.FromRgb(58, 61, 72) : Color.FromRgb(229, 229, 229);
+
+        var itemBack = back;
+        if (acrylic)
+        {
+            // Windows paints the background. One step of alpha keeps the empty areas of the menu
+            // from letting clicks through.
+            back = Color.FromArgb(1, back.R, back.G, back.B);
+            itemBack = Colors.Transparent;
+            var overlay = isDark ? Colors.White : Colors.Black;
+            hover = Color.FromArgb(0x18, overlay.R, overlay.G, overlay.B);
+            border = Color.FromArgb(0x24, overlay.R, overlay.G, overlay.B);
+        }
 
         var backBrush = FrozenBrush(back);
         var foreBrush = FrozenBrush(fore);
@@ -25,18 +40,18 @@ internal static class DockContextMenuTheme
         contextMenu.Background = backBrush;
         contextMenu.Foreground = foreBrush;
         contextMenu.BorderBrush = borderBrush;
-        contextMenu.BorderThickness = new Thickness(1);
+        contextMenu.BorderThickness = new Thickness(acrylic ? 0 : 1);
         contextMenu.Padding = new Thickness(4);
         contextMenu.FontFamily = new FontFamily("Segoe UI Variable, Segoe UI");
-        contextMenu.Template = BuildMenuTemplate();
+        contextMenu.Template = BuildMenuTemplate(isDark, acrylic);
 
         var itemStyle = new Style(typeof(MenuItem));
         itemStyle.Setters.Add(new Setter(MenuItem.OverridesDefaultStyleProperty, true));
-        itemStyle.Setters.Add(new Setter(MenuItem.BackgroundProperty, backBrush));
+        itemStyle.Setters.Add(new Setter(MenuItem.BackgroundProperty, FrozenBrush(itemBack)));
         itemStyle.Setters.Add(new Setter(MenuItem.ForegroundProperty, foreBrush));
         itemStyle.Setters.Add(new Setter(MenuItem.BorderThicknessProperty, new Thickness(0)));
         itemStyle.Setters.Add(new Setter(MenuItem.PaddingProperty, new Thickness(8, 6, 10, 6)));
-        itemStyle.Setters.Add(new Setter(MenuItem.TemplateProperty, BuildMenuItemTemplate(backBrush, borderBrush)));
+        itemStyle.Setters.Add(new Setter(MenuItem.TemplateProperty, BuildMenuItemTemplate(backBrush, borderBrush, isDark, acrylic)));
 
         var highlighted = new Trigger { Property = MenuItem.IsHighlightedProperty, Value = true };
         highlighted.Setters.Add(new Setter(MenuItem.BackgroundProperty, hoverBrush));
@@ -61,7 +76,20 @@ internal static class DockContextMenuTheme
         return brush;
     }
 
-    private static ControlTemplate BuildMenuTemplate()
+    /// <summary>
+    /// Every menu and submenu gets its own popup window each time it opens, so the material is
+    /// applied when its content loads into that window.
+    /// </summary>
+    private static void UseAcrylic(FrameworkElementFactory menuBorder, bool isDark) =>
+        menuBorder.AddHandler(FrameworkElement.LoadedEvent, new RoutedEventHandler((sender, _) =>
+        {
+            if (PresentationSource.FromVisual((Visual)sender) is HwndSource source)
+            {
+                User32.ApplyMenuAcrylic(source.Handle, isDark);
+            }
+        }));
+
+    private static ControlTemplate BuildMenuTemplate(bool isDark, bool acrylic)
     {
         var template = new ControlTemplate(typeof(ContextMenu));
         var border = new FrameworkElementFactory(typeof(Border));
@@ -79,14 +107,21 @@ internal static class DockContextMenuTheme
         });
         border.SetValue(Border.CornerRadiusProperty, new CornerRadius(8));
         border.SetValue(Border.PaddingProperty, new Thickness(4));
-        border.SetValue(Border.MarginProperty, new Thickness(0, 2, 10, 12));
-        border.SetValue(UIElement.EffectProperty, new DropShadowEffect
+        if (acrylic)
         {
-            BlurRadius = 16,
-            ShadowDepth = 1,
-            Opacity = 0.32,
-            Color = Colors.Black
-        });
+            UseAcrylic(border, isDark);
+        }
+        else
+        {
+            border.SetValue(Border.MarginProperty, new Thickness(0, 2, 10, 12));
+            border.SetValue(UIElement.EffectProperty, new DropShadowEffect
+            {
+                BlurRadius = 16,
+                ShadowDepth = 1,
+                Opacity = 0.32,
+                Color = Colors.Black
+            });
+        }
 
         var presenter = new FrameworkElementFactory(typeof(ItemsPresenter));
         border.AppendChild(presenter);
@@ -94,7 +129,7 @@ internal static class DockContextMenuTheme
         return template;
     }
 
-    private static ControlTemplate BuildMenuItemTemplate(Brush menuBackground, Brush menuBorder)
+    private static ControlTemplate BuildMenuItemTemplate(Brush menuBackground, Brush menuBorder, bool isDark, bool acrylic)
     {
         var template = new ControlTemplate(typeof(MenuItem));
 
@@ -168,7 +203,12 @@ internal static class DockContextMenuTheme
         var popupBorder = new FrameworkElementFactory(typeof(Border));
         popupBorder.SetValue(Border.BackgroundProperty, menuBackground);
         popupBorder.SetValue(Border.BorderBrushProperty, menuBorder);
-        popupBorder.SetValue(Border.BorderThicknessProperty, new Thickness(1));
+        popupBorder.SetValue(Border.BorderThicknessProperty, new Thickness(acrylic ? 0 : 1));
+        if (acrylic)
+        {
+            UseAcrylic(popupBorder, isDark);
+        }
+
         popupBorder.SetValue(Border.CornerRadiusProperty, new CornerRadius(8));
         popupBorder.SetValue(Border.PaddingProperty, new Thickness(4));
         var subItems = new FrameworkElementFactory(typeof(StackPanel));

@@ -26,6 +26,7 @@
         <SolidColorBrush x:Key="CardBackgroundBrush" Color="#2A2C35" />
         <SolidColorBrush x:Key="CardBorderBrush" Color="#3A3D48" />
         <SolidColorBrush x:Key="ControlBackgroundBrush" Color="#32343E" />
+        <SolidColorBrush x:Key="FlyoutBackgroundBrush" Color="#32343E" />
         <SolidColorBrush x:Key="ControlBorderBrush" Color="#464A56" />
         <SolidColorBrush x:Key="ControlHoverBrush" Color="#3C3F4A" />
         <SolidColorBrush x:Key="ControlPressedBrush" Color="#2E303A" />
@@ -389,7 +390,7 @@
                                    Focusable="False"
                                    PopupAnimation="Fade"
                                    IsOpen="{TemplateBinding IsDropDownOpen}">
-                                <Border Background="{DynamicResource ControlBackgroundBrush}"
+                                <Border Background="{DynamicResource FlyoutBackgroundBrush}"
                                         BorderBrush="{DynamicResource ControlBorderBrush}"
                                         BorderThickness="1"
                                         CornerRadius="8"
@@ -689,6 +690,9 @@
                                     <CheckBox x:Name="DarkModeCheck"
                                               Margin="0,2,0,0"
                                               IsChecked="{Binding IsDarkMode}" />
+                                    <CheckBox x:Name="TransparencyEffectsCheck"
+                                              Margin="0,8,0,0"
+                                              IsChecked="{Binding Config.TransparencyEffects}" />
                                 </StackPanel>
                             </Border>
                             <Border Style="{StaticResource SettingsCard}">

@@ -254,7 +254,11 @@ public partial class SettingsWindow : Window, INotifyPropertyChanged
 
     private void Config_PropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName == nameof(DockConfig.Theme))
+        if (e.PropertyName == nameof(DockConfig.TransparencyEffects))
+        {
+            ApplyTheme();
+        }
+        else if (e.PropertyName == nameof(DockConfig.Theme))
         {
             PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IsDarkMode)));
             ApplyTheme();
@@ -1488,6 +1492,12 @@ public partial class SettingsWindow : Window, INotifyPropertyChanged
     private void SelectColorButton_Click(object sender, RoutedEventArgs e)
     {
         var picker = new ColorPickerWindow(this, Config.Language, HexTextBox.Text);
+        if (WindowsTransparency.IsActive(Config))
+        {
+            picker.SourceInitialized += (_, _) =>
+                WindowsTransparency.ApplyToWindow(picker, Config.Theme == AppTheme.Dark, acrylic: true);
+        }
+
         if (picker.ShowDialog() == true)
         {
             HexTextBox.Text = picker.SelectedHex;
@@ -2053,6 +2063,7 @@ public partial class SettingsWindow : Window, INotifyPropertyChanged
         EnglishOption.Content = LocalizationService.Get(l, "English");
         ThemeLabel.Text = LocalizationService.Get(l, "Theme");
         DarkModeCheck.Content = LocalizationService.Get(l, "DarkMode");
+        TransparencyEffectsCheck.Content = LocalizationService.Get(l, "TransparencyEffects");
         RefreshDisableDockButton();
         InfoTabButton.Content = LocalizationService.Get(l, "CategoryInfo");
         GeneralTabButton.Content = LocalizationService.Get(l, "CategoryGeneral");
@@ -2251,6 +2262,7 @@ public partial class SettingsWindow : Window, INotifyPropertyChanged
     private void ApplyTheme()
     {
         var isDark = Config.Theme == AppTheme.Dark;
+        var isTransparent = WindowsTransparency.IsActive(Config);
         var background = isDark
             ? System.Windows.Media.Color.FromRgb(27, 28, 34)
             : System.Windows.Media.Color.FromRgb(243, 243, 243);
@@ -2297,6 +2309,17 @@ public partial class SettingsWindow : Window, INotifyPropertyChanged
             ? System.Windows.Media.Color.FromRgb(214, 214, 222)
             : System.Windows.Media.Color.FromRgb(150, 150, 150);
 
+        SetThemeResource("FlyoutBackgroundBrush", controlBack);
+        if (isTransparent)
+        {
+            // Same palette over acrylic. The canvas keeps enough color for text to stay readable, and
+            // the sidebar shares it because it is drawn on top of it.
+            background.A = 0x99;
+            sidebar.A = 0x00;
+            card.A = isDark ? (byte)0x80 : (byte)0xA0;
+            controlBack.A = controlHover.A = controlPressed.A = navSelected.A = navHover.A = 0xB0;
+        }
+
         SetThemeResource("AppBackgroundBrush", background);
         SetThemeResource("SidebarBrush", sidebar);
         SetThemeResource("PaneBackgroundBrush", sidebar);
@@ -2316,11 +2339,13 @@ public partial class SettingsWindow : Window, INotifyPropertyChanged
         SetThemeResource("ScrollThumbBrush", scrollThumb);
         SetThemeResource("CheckGlyphBrush", checkGlyph);
 
-        Background = new SolidColorBrush(background);
+        // The canvas already fills the window: painting it twice would double its opacity.
+        Background = isTransparent ? System.Windows.Media.Brushes.Transparent : new SolidColorBrush(background);
         Foreground = new SolidColorBrush(foreground);
         QuickAccessEmptyText.Foreground = new SolidColorBrush(isDark ? System.Windows.Media.Colors.White : System.Windows.Media.Colors.Black);
 
         DarkModeCheck.Foreground = Foreground;
+        TransparencyEffectsCheck.Foreground = Foreground;
         ShowOutlineCheck.Foreground = Foreground;
         OutlineEdgeTopCheck.Foreground = Foreground;
         OutlineEdgeBottomCheck.Foreground = Foreground;
@@ -2334,13 +2359,8 @@ public partial class SettingsWindow : Window, INotifyPropertyChanged
         AutoHideSlideCheck.Foreground = Foreground;
         AlwaysOnTopCheck.Foreground = Foreground;
         OpenAppsOnDockMonitorCheck.Foreground = Foreground;
-        ApplyCaptionChrome(isDark);
+        WindowsTransparency.ApplyToWindow(this, isDark, isTransparent);
         NavigateTo(_currentCategory);
-    }
-
-    private void ApplyCaptionChrome(bool isDark)
-    {
-        User32.ApplyCaptionTheme(new WindowInteropHelper(this).Handle, isDark);
     }
 
     private void SetThemeResource(string key, System.Windows.Media.Color color)

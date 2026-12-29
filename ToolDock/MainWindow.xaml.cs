@@ -2086,7 +2086,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         contextMenu.Opened += DockPopup_Opened;
         contextMenu.Closed -= DockPopup_Closed;
         contextMenu.Closed += DockPopup_Closed;
-        DockContextMenuTheme.Apply(contextMenu, Config.Theme);
+        DockContextMenuTheme.Apply(contextMenu, Config.Theme, WindowsTransparency.IsActive(Config));
     }
 
     private System.Windows.HorizontalAlignment ResolveMajorAxisHorizontalAlignment()

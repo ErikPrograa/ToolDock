@@ -90,12 +90,21 @@ internal static class User32
     private const int DwmwaCloaked = 14;
     private const int DwmwaUseHostBackdropBrush = 17;
     private const int DwmwaUseImmersiveDarkMode = 20;
+    private const int DwmwaWindowCornerPreference = 33;
     private const int DwmwaBorderColor = 34;
     private const int DwmwaCaptionColor = 35;
     private const int DwmwaTextColor = 36;
+    private const int DwmwaSystemBackdropType = 38;
+    private const int DwmColorDefault = unchecked((int)0xFFFFFFFF);
+    private const int DwmColorNone = unchecked((int)0xFFFFFFFE);
+    private const int WcaAccentPolicy = 19;
+    private const int AccentEnableAcrylicBlurBehind = 4;
 
-    /// <summary>Matches the title bar to the Fluent canvas without changing window behavior.</summary>
-    public static void ApplyCaptionTheme(IntPtr hwnd, bool dark)
+    /// <summary>
+    /// Matches the title bar to the Fluent canvas without changing window behavior. With
+    /// <paramref name="acrylic"/>, Windows draws acrylic behind the whole window, title bar included.
+    /// </summary>
+    public static void ApplyWindowTheme(IntPtr hwnd, bool dark, bool acrylic)
     {
         if (hwnd == IntPtr.Zero)
         {
@@ -106,15 +115,58 @@ internal static class User32
         {
             int immersive = dark ? 1 : 0;
             DwmSetWindowAttribute(hwnd, DwmwaUseImmersiveDarkMode, ref immersive, sizeof(int));
-            int caption = dark ? ColorRef(0x1B, 0x1C, 0x22) : ColorRef(0xF3, 0xF3, 0xF3);
+            int canvas = dark ? ColorRef(0x1B, 0x1C, 0x22) : ColorRef(0xF3, 0xF3, 0xF3);
+            int caption = acrylic ? DwmColorNone : canvas;
+            int border = acrylic ? DwmColorDefault : canvas;
             int text = dark ? ColorRef(0xF3, 0xF3, 0xF3) : ColorRef(0x1A, 0x1A, 0x1A);
             DwmSetWindowAttribute(hwnd, DwmwaCaptionColor, ref caption, sizeof(int));
             DwmSetWindowAttribute(hwnd, DwmwaTextColor, ref text, sizeof(int));
-            DwmSetWindowAttribute(hwnd, DwmwaBorderColor, ref caption, sizeof(int));
+            DwmSetWindowAttribute(hwnd, DwmwaBorderColor, ref border, sizeof(int));
+
+            int backdrop = acrylic ? 3 : 0; // DWMSBT_TRANSIENTWINDOW or DWMSBT_AUTO
+            DwmSetWindowAttribute(hwnd, DwmwaSystemBackdropType, ref backdrop, sizeof(int));
+            var frame = acrylic ? -1 : 0;
+            var margins = new MARGINS { Left = frame, Right = frame, Top = frame, Bottom = frame };
+            DwmExtendFrameIntoClientArea(hwnd, ref margins);
         }
         catch
         {
             // dwmapi may not expose the caption color on older builds.
+        }
+    }
+
+    /// <summary>
+    /// Acrylic, rounded corners and shadow of a Windows 11 menu. Menus use the accent policy because
+    /// they never become active, and the system backdrop turns into a plain color on inactive windows.
+    /// </summary>
+    public static void ApplyMenuAcrylic(IntPtr hwnd, bool dark)
+    {
+        try
+        {
+            var corners = 2; // DWMWCP_ROUND
+            DwmSetWindowAttribute(hwnd, DwmwaWindowCornerPreference, ref corners, sizeof(int));
+
+            var accent = new ACCENT_POLICY
+            {
+                State = AccentEnableAcrylicBlurBehind,
+                GradientColor = dark ? 0xB02C2C2C : 0xCCF9F9F9 // AABBGGRR
+            };
+            var size = Marshal.SizeOf<ACCENT_POLICY>();
+            var buffer = Marshal.AllocHGlobal(size);
+            try
+            {
+                Marshal.StructureToPtr(accent, buffer, false);
+                var data = new WINDOWCOMPOSITIONATTRIBDATA { Attribute = WcaAccentPolicy, Data = buffer, Size = size };
+                SetWindowCompositionAttribute(hwnd, ref data);
+            }
+            finally
+            {
+                Marshal.FreeHGlobal(buffer);
+            }
+        }
+        catch
+        {
+            // Undocumented API: without it the menu is only less translucent.
         }
     }
 
@@ -283,6 +335,38 @@ internal static class User32
         public uint dwFlags;
         [MarshalAs(UnmanagedType.ByValTStr, SizeConst = CCHDEVICENAME)]
         public string szDevice;
+    }
+
+    [DllImport("dwmapi.dll")]
+    private static extern int DwmExtendFrameIntoClientArea(IntPtr hwnd, ref MARGINS margins);
+
+    [DllImport("user32.dll")]
+    private static extern int SetWindowCompositionAttribute(IntPtr hwnd, ref WINDOWCOMPOSITIONATTRIBDATA data);
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct MARGINS
+    {
+        public int Left;
+        public int Right;
+        public int Top;
+        public int Bottom;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct ACCENT_POLICY
+    {
+        public int State;
+        public int Flags;
+        public uint GradientColor;
+        public int AnimationId;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct WINDOWCOMPOSITIONATTRIBDATA
+    {
+        public int Attribute;
+        public IntPtr Data;
+        public int Size;
     }
 
     [StructLayout(LayoutKind.Sequential)]

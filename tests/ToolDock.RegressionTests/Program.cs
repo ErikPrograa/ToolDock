@@ -33,7 +33,7 @@ internal static class Program
             ("Instance configuration files stay separate from the other JSON", InstanceConfigFiles),
             ("Tray icon loads while another instance is starting", TrayIconDuringParallelStartup),
             ("Closing Settings returns DPI measurements to the dock", SettingsReleasesDpiProvider),
-            ("Dock background effect persistence and presets", BackgroundEffects)
+            ("Background effect and transparency persistence", BackgroundEffects)
         ];
 
         var failures = 0;
@@ -95,6 +95,13 @@ internal static class Program
         Equal(DockBackgroundEffect.None, target.BackgroundEffect, "The default preset turns the effect off");
         config.ResetAppearance();
         Equal(DockBackgroundEffect.None, config.BackgroundEffect, "Appearance reset turns the effect off");
+
+        Check(!legacy.TransparencyEffects, "Settings and menus stay opaque until the user turns transparency on");
+        config.TransparencyEffects = true;
+        Check(JsonSerializer.Deserialize<DockConfig>(JsonSerializer.Serialize(config))!.TransparencyEffects,
+            "Transparency survives save/load");
+        config.ResetGeneral();
+        Check(!config.TransparencyEffects, "General reset turns transparency off");
     }
 
     private static void SettingsReleasesDpiProvider()

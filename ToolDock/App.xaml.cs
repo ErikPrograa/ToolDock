@@ -627,6 +627,6 @@ public partial class App : System.Windows.Application
             return;
         }
 
-        DockContextMenuTheme.Apply(_trayMenu, _config.Theme);
+        DockContextMenuTheme.Apply(_trayMenu, _config.Theme, WindowsTransparency.IsActive(_config));
     }
 }

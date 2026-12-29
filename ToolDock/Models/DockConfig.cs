@@ -161,6 +161,7 @@ public sealed class DockConfig : INotifyPropertyChanged
     private double _settingsWindowWidth = 850;
     private double _settingsWindowHeight = 700;
     private AppTheme _theme = AppTheme.Dark;
+    private bool _transparencyEffects;
     private AppLanguage _language = AppLanguage.English;
     private string _solidColorHex = "#1F1F1F";
     private bool _showOutline = true;
@@ -720,6 +721,13 @@ public sealed class DockConfig : INotifyPropertyChanged
         set => SetField(ref _theme, value);
     }
 
+    /// <summary>Acrylic behind Settings and the context menus.</summary>
+    public bool TransparencyEffects
+    {
+        get => _transparencyEffects;
+        set => SetField(ref _transparencyEffects, value);
+    }
+
     public AppLanguage Language
     {
         get => _language;
@@ -818,6 +826,7 @@ public sealed class DockConfig : INotifyPropertyChanged
     public void ResetGeneral()
     {
         Theme = AppTheme.Dark;
+        TransparencyEffects = false;
         Language = AppLanguage.English;
     }
 
