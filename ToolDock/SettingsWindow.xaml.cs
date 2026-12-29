@@ -2731,7 +2731,6 @@ public partial class SettingsWindow : Window, INotifyPropertyChanged
 
     private void HighlightCategoryButton(System.Windows.Controls.Button button, bool isActive)
     {
-        button.FontWeight = isActive ? FontWeights.SemiBold : FontWeights.Normal;
         button.Opacity = 1;
         FluentChrome.SetIsActive(button, isActive);
         button.ClearValue(System.Windows.Controls.Control.BackgroundProperty);
