@@ -6,6 +6,11 @@ namespace ToolDock.Models;
 
 public sealed class DockItemViewModel : INotifyPropertyChanged
 {
+    // Shared because the hover effect raises these for every icon on every frame.
+    private static readonly PropertyChangedEventArgs ScaleChanged = new(nameof(Scale));
+    private static readonly PropertyChangedEventArgs OffsetXChanged = new(nameof(OffsetX));
+    private static readonly PropertyChangedEventArgs OffsetYChanged = new(nameof(OffsetY));
+
     private double _scale = 1.0;
     private double _offsetX;
     private double _offsetY;
@@ -38,7 +43,7 @@ public sealed class DockItemViewModel : INotifyPropertyChanged
             }
 
             _scale = value;
-            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Scale)));
+            PropertyChanged?.Invoke(this, ScaleChanged);
         }
     }
 
@@ -53,7 +58,7 @@ public sealed class DockItemViewModel : INotifyPropertyChanged
             }
 
             _offsetX = value;
-            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(OffsetX)));
+            PropertyChanged?.Invoke(this, OffsetXChanged);
         }
     }
 
@@ -68,7 +73,7 @@ public sealed class DockItemViewModel : INotifyPropertyChanged
             }
 
             _offsetY = value;
-            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(OffsetY)));
+            PropertyChanged?.Invoke(this, OffsetYChanged);
         }
     }
 

@@ -32,6 +32,9 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     private const double MinIconOverflowPadding = 26;
     private const double PointerTrackerIdleIntervalMs = 33;
     private const double PointerTrackerHoverIntervalMs = 16;
+
+    /// <summary>Other windows are checked less often than the pointer: enumerating them is the costly part.</summary>
+    private const int WindowCheckIntervalMs = 100;
     private readonly ConfigService _configService;
     private readonly string _instanceLabel;
     private readonly DispatcherTimer _autoHideTimer;
@@ -76,6 +79,15 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     private int _zOrderTicksSinceReassert;
     private WpfPoint _lastTrackedPointerWindow;
     private bool _fisheyeNeedsReset = true;
+    private WpfPoint _pendingFisheyePointer;
+    private bool _fisheyeUpdatePending;
+
+    /// <summary>Icon centers at rest. They only move when the list is laid out, not on every pointer move.</summary>
+    private readonly List<(DockItemViewModel Item, WpfPoint Center)> _iconCenters = [];
+    private double[] _iconScales = [];
+    private bool _iconCentersValid;
+    private long _lastWindowCheckTick;
+    private bool _windowsRequireAutohide;
     private bool _pointerTrackerInHoverZone;
 
     public event PropertyChangedEventHandler? PropertyChanged;
@@ -366,7 +378,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
                     return;
                 }
 
-                DockMetrics.GetDpiPixelsPerInchX = () => VisualTreeHelper.GetDpi(this).PixelsPerInchX;
+                UseDockDpi();
                 Config.NotifyShellMetricsChanged();
                 UpdateDockVisualsAndLayout();
             }));
@@ -401,6 +413,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
         Config.PropertyChanged += Config_PropertyChanged;
         Config.Items.CollectionChanged += ConfigItems_CollectionChanged;
+        DockList.LayoutUpdated += (_, _) => _iconCentersValid = false;
         LoadItemsFromConfig();
     }
 
@@ -440,7 +453,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
     private void MainWindow_DpiChanged(object sender, System.Windows.DpiChangedEventArgs e)
     {
-        DockMetrics.GetDpiPixelsPerInchX = () => VisualTreeHelper.GetDpi(this).PixelsPerInchX;
+        UseDockDpi();
         Config.NotifyShellMetricsChanged();
         UpdateDockVisualsAndLayout();
     }
@@ -463,6 +476,13 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         settings.Show();
     }
 
+    /// <summary>
+    /// Makes the dock the source of DPI measurements. Settings takes that role while it is open and
+    /// must return it on close, or the closed window stays in memory for the rest of the session.
+    /// </summary>
+    public void UseDockDpi() =>
+        DockMetrics.GetDpiPixelsPerInchX = () => VisualTreeHelper.GetDpi(this).PixelsPerInchX;
+
     public void SaveNow()
     {
         _saveDebounceTimer.Stop();
@@ -479,7 +499,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
     private void Window_Loaded(object sender, RoutedEventArgs e)
     {
-        DockMetrics.GetDpiPixelsPerInchX = () => VisualTreeHelper.GetDpi(this).PixelsPerInchX;
+        UseDockDpi();
         RefreshActiveMonitor();
 
         var hwnd = new WindowInteropHelper(this).Handle;
@@ -539,6 +559,13 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
     private void Config_PropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
+        // Resizing Settings changes these continuously and the dock does not depend on them.
+        if (e.PropertyName is nameof(DockConfig.SettingsWindowWidth) or nameof(DockConfig.SettingsWindowHeight))
+        {
+            ScheduleSave();
+            return;
+        }
+
         if (e.PropertyName == nameof(DockConfig.AutoHide))
         {
             if (Config.AutoHide)
@@ -1211,8 +1238,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             return;
         }
 
-        var pointer = e.GetPosition(DockList);
-        UpdateFisheyeScale(pointer);
+        RequestFisheyeUpdate(e.GetPosition(DockList));
     }
 
     private void DockList_ContextMenuOpening(object sender, ContextMenuEventArgs e)
@@ -1337,7 +1363,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
     public void ReloadDock()
     {
-        DockMetrics.GetDpiPixelsPerInchX = () => VisualTreeHelper.GetDpi(this).PixelsPerInchX;
+        UseDockDpi();
         Config.NotifyShellMetricsChanged();
         _autoHideTimer.Stop();
         _autoShowTimer.Stop();
@@ -1355,6 +1381,58 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         UpdateLayout();
     }
 
+    /// <summary>
+    /// Applies the latest pointer position once per rendered frame. The mouse can report several
+    /// hundred moves per second, and only the last one before each frame is ever seen.
+    /// </summary>
+    private void RequestFisheyeUpdate(WpfPoint pointer)
+    {
+        _pendingFisheyePointer = pointer;
+        if (!_fisheyeUpdatePending)
+        {
+            _fisheyeUpdatePending = true;
+            CompositionTarget.Rendering += ApplyPendingFisheyeUpdate;
+        }
+    }
+
+    private void ApplyPendingFisheyeUpdate(object? sender, EventArgs e)
+    {
+        CancelPendingFisheyeUpdate();
+        UpdateFisheyeScale(_pendingFisheyePointer);
+    }
+
+    private void CancelPendingFisheyeUpdate()
+    {
+        _fisheyeUpdatePending = false;
+        CompositionTarget.Rendering -= ApplyPendingFisheyeUpdate;
+    }
+
+    private void RefreshIconCenters()
+    {
+        if (_iconCentersValid)
+        {
+            return;
+        }
+
+        _iconCenters.Clear();
+        foreach (var item in Items)
+        {
+            if (DockList.ItemContainerGenerator.ContainerFromItem(item) is ListBoxItem container)
+            {
+                _iconCenters.Add((item, container.TranslatePoint(
+                    new WpfPoint(container.ActualWidth / 2, container.ActualHeight / 2),
+                    DockList)));
+            }
+        }
+
+        if (_iconScales.Length < _iconCenters.Count)
+        {
+            _iconScales = new double[_iconCenters.Count];
+        }
+
+        _iconCentersValid = true;
+    }
+
     private void UpdateFisheyeScale(WpfPoint pointer)
     {
         if (!Config.EnableHoverEffects || Config.HoverMagnification <= 0)
@@ -1364,65 +1442,41 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         }
 
         _fisheyeNeedsReset = true;
+        RefreshIconCenters();
         var range = Math.Max(1, Config.HoverEffectRadius);
         var magnification = Config.HoverMagnification / 100.0;
 
-        var analysis = new List<(DockItemViewModel Item, WpfPoint Center, double Scale)>(Items.Count);
-        foreach (var item in Items)
+        for (var i = 0; i < _iconCenters.Count; i++)
         {
-            var container = DockList.ItemContainerGenerator.ContainerFromItem(item) as ListBoxItem;
-            if (container is null)
-            {
-                continue;
-            }
-
-            var center = container.TranslatePoint(
-                new WpfPoint(container.ActualWidth / 2, container.ActualHeight / 2),
-                DockList);
-
+            var center = _iconCenters[i].Center;
             var dx = center.X - pointer.X;
             var dy = center.Y - pointer.Y;
             var distance = Math.Sqrt((dx * dx) + (dy * dy));
             var normalized = Math.Clamp(1.0 - (distance / range), 0, 1);
-
-            var scale = 1.0 + (normalized * magnification);
-            analysis.Add((item, center, scale));
+            _iconScales[i] = 1.0 + (normalized * magnification);
         }
 
-        for (var i = 0; i < analysis.Count; i++)
+        for (var i = 0; i < _iconCenters.Count; i++)
         {
-            var current = analysis[i];
-            current.Item.Scale = current.Scale;
+            var current = _iconCenters[i];
+            var currentScale = _iconScales[i];
+            current.Item.Scale = currentScale;
 
-            var crossAxisOffset = ((current.Scale - 1.0) * Config.IconSize) / 2.0;
+            var crossAxisOffset = ((currentScale - 1.0) * Config.IconSize) / 2.0;
             var majorAxisOffset = 0.0;
-            for (var j = 0; j < analysis.Count; j++)
+            for (var j = 0; j < _iconCenters.Count; j++)
             {
-                if (i == j)
+                var otherGrowth = (_iconScales[j] - 1.0) * Config.IconSize;
+                if (i == j || otherGrowth <= 0.0)
                 {
                     continue;
                 }
 
-                var other = analysis[j];
-                var majorDistance = IsVerticalDock
-                    ? Math.Abs(other.Center.Y - current.Center.Y)
-                    : Math.Abs(other.Center.X - current.Center.X);
-                var influence = Math.Clamp(1.0 - (majorDistance / range), 0, 1);
-                if (influence <= 0.0)
-                {
-                    continue;
-                }
-
-                var otherGrowth = Math.Max(0, (other.Scale - 1.0) * Config.IconSize);
-                if (otherGrowth <= 0.0)
-                {
-                    continue;
-                }
-
-                var direction = IsVerticalDock
-                    ? Math.Sign(current.Center.Y - other.Center.Y)
-                    : Math.Sign(current.Center.X - other.Center.X);
-                majorAxisOffset += direction * otherGrowth * 0.5 * influence;
+                var majorDelta = IsVerticalDock
+                    ? current.Center.Y - _iconCenters[j].Center.Y
+                    : current.Center.X - _iconCenters[j].Center.X;
+                var influence = Math.Clamp(1.0 - (Math.Abs(majorDelta) / range), 0, 1);
+                majorAxisOffset += Math.Sign(majorDelta) * otherGrowth * 0.5 * influence;
             }
 
             if (IsVerticalDock)
@@ -1446,6 +1500,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     private void ResetFisheyeScale()
     {
         _fisheyeNeedsReset = false;
+        CancelPendingFisheyeUpdate();
         foreach (var item in Items)
         {
             item.Scale = 1.0;
@@ -1992,7 +2047,14 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
         // "Don't show over fullscreen apps": applies with or without autohide and with or without
         // AlwaysOnTop, but only while the fullscreen app has focus.
-        UpdateFullscreenSuppression();
+        var now = Environment.TickCount64;
+        if (now - _lastWindowCheckTick >= WindowCheckIntervalMs)
+        {
+            _lastWindowCheckTick = now;
+            UpdateFullscreenSuppression();
+            _windowsRequireAutohide = Config.AutoHide && ShouldAutohideHideForWindows();
+        }
+
         if (_hiddenByFullscreen)
         {
             SetPointerTrackerInterval(hovering: false);
@@ -2001,11 +2063,10 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
         if (Config.AutoHide)
         {
-            var shouldHideForWindows = ShouldAutohideHideForWindows();
-            var wantReveal = shouldHideForWindows && (Config.AutoHideRevealMode == AutoHideRevealMode.Proximity
+            var wantReveal = _windowsRequireAutohide && (Config.AutoHideRevealMode == AutoHideRevealMode.Proximity
                 ? IsPointerInDockEdgeRegion(pointerScreen, Config.AutoHideProximityDistance)
                 : IsPointerTouchingScreenEdge(pointerScreenPx));
-            UpdateAutohideState(shouldHideForWindows, wantReveal, User32.IsLeftOrRightMouseButtonDown());
+            UpdateAutohideState(_windowsRequireAutohide, wantReveal, User32.IsLeftOrRightMouseButtonDown());
         }
 
         if (_isHiddenByAutohide || _isDraggingInternal || Items.Count == 0)
@@ -2020,7 +2081,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         {
             if (pointerMoved || !_pointerTrackerInHoverZone)
             {
-                UpdateFisheyeScale(pointerDock);
+                RequestFisheyeUpdate(pointerDock);
             }
         }
         else if (_fisheyeNeedsReset)
@@ -2197,19 +2258,22 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
     private bool WindowRequiresAutohide(IntPtr hwnd, IntPtr self, IntPtr monitor, Rect dockBounds)
     {
-        if (hwnd == self || !User32.IsWindowVisible(hwnd) || User32.IsIconic(hwnd) ||
-            User32.IsWindowCloaked(hwnd) || IsShellWindowClass(hwnd))
+        if (hwnd == self || !User32.IsWindowVisible(hwnd) || User32.IsIconic(hwnd))
         {
             return false;
         }
 
-        if (Config.HideWhenMaximized &&
+        var isMaximizedHere = Config.HideWhenMaximized &&
             (User32.GetWindowLong(hwnd, User32.GWL_STYLE) & User32.WS_MAXIMIZE) != 0 &&
-            User32.MonitorFromWindow(hwnd, User32.MONITOR_DEFAULTTONEAREST) == monitor)
-        {
-            return true;
-        }
+            User32.MonitorFromWindow(hwnd, User32.MONITOR_DEFAULTTONEAREST) == monitor;
 
+        // The cloak and class checks are the slow ones, so they run only for windows that would hide the dock.
+        return (isMaximizedHere || OverlapsDock(hwnd, dockBounds)) &&
+               !User32.IsWindowCloaked(hwnd) && !IsShellWindowClass(hwnd);
+    }
+
+    private bool OverlapsDock(IntPtr hwnd, Rect dockBounds)
+    {
         if (!Config.HideWhenWindowIntersects || dockBounds.IsEmpty)
         {
             return false;

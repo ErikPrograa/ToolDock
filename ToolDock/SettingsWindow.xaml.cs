@@ -596,6 +596,7 @@ public partial class SettingsWindow : Window, INotifyPropertyChanged
 
         if (System.Windows.Application.Current.Windows.OfType<MainWindow>().FirstOrDefault() is { } main)
         {
+            main.UseDockDpi();
             main.SaveNow();
         }
     }

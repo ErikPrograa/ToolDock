@@ -30,7 +30,8 @@ internal static class Program
             ("Color picker conversion, validation and dialog actions", ColorPickerTests.Run),
             ("Native window filters and visible-frame geometry", NativeAutoHideTests.Run),
             ("Instance configuration files stay separate from the other JSON", InstanceConfigFiles),
-            ("Tray icon loads while another instance is starting", TrayIconDuringParallelStartup)
+            ("Tray icon loads while another instance is starting", TrayIconDuringParallelStartup),
+            ("Closing Settings returns DPI measurements to the dock", SettingsReleasesDpiProvider)
         ];
 
         var failures = 0;
@@ -62,6 +63,33 @@ internal static class Program
         var (handle, owned) = ((IntPtr, bool))load.Invoke(null, null)!;
         Check(owned && handle != IntPtr.Zero, "The ToolDock icon is loaded, not the generic Windows one");
         Equal(1, directory.GetFiles("trayicon*").Length, "No temporary icon is left behind");
+    }
+
+    private static void SettingsReleasesDpiProvider()
+    {
+        var directory = Directory.CreateTempSubdirectory("ToolDock-dpi-tests-");
+        var previousDpi = DockMetrics.GetDpiPixelsPerInchX;
+        var previousSpan = DockMetrics.WorkAreaSpanLogicalProvider;
+        var config = new DockConfig { DockDisabled = true };
+        var dock = new MainWindow(new ConfigService(Path.Combine(directory.FullName, "config.json")), config, "test");
+        var settings = new SettingsWindow(config);
+        try
+        {
+            // What Settings does when it loads.
+            DockMetrics.GetDpiPixelsPerInchX = () => System.Windows.Media.VisualTreeHelper.GetDpi(settings).PixelsPerInchX;
+            typeof(SettingsWindow).GetMethod("SettingsWindow_Closed", BindingFlags.NonPublic | BindingFlags.Instance)!
+                .Invoke(settings, [null, EventArgs.Empty]);
+            Check(ReferenceEquals(dock, DockMetrics.GetDpiPixelsPerInchX.Target),
+                "The closed Settings window is no longer referenced by the DPI provider");
+        }
+        finally
+        {
+            settings.Close();
+            dock.Close();
+            DockMetrics.GetDpiPixelsPerInchX = previousDpi;
+            DockMetrics.WorkAreaSpanLogicalProvider = previousSpan;
+            directory.Delete(recursive: true);
+        }
     }
 
     private static void DistanceRanges()
