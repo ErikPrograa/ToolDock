@@ -54,8 +54,11 @@ ToolDock/
     DockLaunchPlacement.cs mueve la ventana nueva a la pantalla del dock
     NativeTrayIcon.cs      icono de bandeja nativo
     DockContextMenuTheme.cs
+    DockBackdrop.cs        ventana de desenfoque/acrílico justo debajo del dock
+    WindowsTransparency.cs acrílico de ventanas normales y ajuste de transparencia de Windows
   Interop/
     User32.cs, Shell32.cs, DisplayConfig.cs
+    BackdropVisual.cs      Windows.UI.Composition mediante COM
 ```
 
 ## Terminología de la interfaz y nombres internos
@@ -93,7 +96,7 @@ Argumentos (`App.ParseStartupOptions`; `TroubleshootingReset.TryRunWorker` atien
 
 Las instancias se reservan con un `Mutex` local cuyo nombre incluye un hash de la carpeta de datos. La primera usa `config.json`; la N (≥ 2) usa `config.instanceN.json`. Tope práctico: 32.
 
-La bandeja es un icono nativo (`NativeTrayIcon`), no `NotifyIcon` de WinForms. El clic izquierdo y las opciones Configuración de los menús del dock y la bandeja llaman a `OpenSettings()` con su categoría predeterminada, General. El menú contextual se tematiza con el tema claro/oscuro.
+La bandeja es un icono nativo (`NativeTrayIcon`), no `NotifyIcon` de WinForms. El clic izquierdo y las opciones Configuración de los menús del dock y la bandeja llaman a `OpenSettings()` con su categoría predeterminada, General. El menú contextual se tematiza con el tema claro/oscuro. Cada instancia usa su propio id de icono y su propio archivo temporal, y un temporizador comprueba que Explorer conserve el icono: cada segundo mientras falta y cada 30 segundos el resto del tiempo.
 
 El proceso auxiliar de restablecimiento usa el mismo ejecutable y actúa antes de reservar una instancia. Espera a que salgan los procesos afectados antes de modificar archivos. Los restablecimientos de instancia eliminan la familia de configuración mediante `DurableFile.DeleteFamily`; el de todas busca cada `config.json` / `config.instanceN.json` de la carpeta de datos y vuelve a abrir el número de instancias que estaban ejecutándose. El reinicio completo usa `SHFileOperationW` para enviar a la Papelera todos los JSON de esa carpeta y `Backups_TD/` y `Temp_TD/`, y abre una instancia. La búsqueda de procesos se limita a la misma ruta del ejecutable. Solo el reinicio completo pide confirmación.
 
@@ -125,7 +128,7 @@ Rangos que impone el modelo (no solo la UI):
 | Deslizamiento autohide | 0 | 1200 ms | 150 |
 | Retrasos autohide | 0 | 4000 ms | mostrar 150, ocultar 250 |
 
-Otros valores de fábrica: borde superior, alineación centrada, esquinas redondeadas en los cuatro lados, fondo `#1F1F1F`, contorno blanco en los cuatro lados, hover activo, autohide apagado, revelación por proximidad, siempre encima activo. Idioma inglés, tema oscuro.
+Otros valores de fábrica: borde superior, alineación centrada, esquinas redondeadas en los cuatro lados, fondo `#1F1F1F`, contorno blanco en los cuatro lados, hover activo, autohide apagado, revelación por proximidad, siempre encima activo, sin efecto de fondo. Idioma inglés, tema oscuro, transparencia apagada.
 
 `DoNotShowOverFullscreen` parte de `true` en configuraciones nuevas, `ResetBehaviour` y el preset Predeterminado. Un valor `false` guardado en una configuración existente se conserva al cargar.
 
@@ -165,7 +168,11 @@ Autohide: temporizadores de mostrar y ocultar, modo borde o proximidad, animaci�
 
 `HideWhenMaximized` y `HideWhenWindowIntersects` son modos excluyentes, desactivados por defecto: seleccionar uno desactiva el otro en el modelo. Las configuraciones y presets anteriores con ambos activos conservan intersección, independientemente del orden de las propiedades JSON. Sin ninguno activo, funciona el autoocultado normal. La detección ignora ventanas invisibles, minimizadas, cloaked y del shell. La intersección usa el marco visible del dock en su posición de reposo, incluso cuando el contenido está oculto o deslizándose, y compara coordenadas de pantalla para admitir ventanas que cruzan pantallas. Sin superposición, este modo mantiene visible el dock aunque haya una ventana maximizada.
 
-Hover: no es un `Storyboard`. `MouseMove` y `PointerTrackerTimer_Tick` actualizan la escala de cada icono según su distancia al puntero y lo desplazan para que el crecimiento no se superponga (`UpdateFisheyeScale`). Su radio tiene un rango fijo de 20–400 DIP, independiente de la distancia de activación del autohide de 1–400 DIP, también después de cargar ajustes, aplicar presets o refrescar las métricas DPI.
+Hover: no es un `Storyboard`. `MouseMove` y `PointerTrackerTimer_Tick` solicitan una actualización, aplicada una vez por fotograma, que ajusta la escala de cada icono según su distancia al puntero y lo desplazan para que el crecimiento no se superponga (`UpdateFisheyeScale`). Su radio tiene un rango fijo de 20–400 DIP, independiente de la distancia de activación del autohide de 1–400 DIP, también después de cargar ajustes, aplicar presets o refrescar las métricas DPI.
+
+Solo el seguimiento del puntero termina el efecto hover. `MouseLeave` no debe reiniciarlo: la ventana es transparente alrededor de los iconos y también se dispara dentro de la zona de hover. Mientras un icono está ampliado se dibuja desde un `BitmapCache` tomado al tamaño máximo; en reposo no hay caché.
+
+Efecto de fondo: `DockBackdrop` es una ventana aparte, justo debajo del dock, que lo sigue con `WM_WINDOWPOSCHANGED` y, durante el deslizamiento del autoocultado, en cada fotograma. `BackdropVisual` recorta el efecto a las esquinas del dock con Windows.UI.Composition, porque la política de acento ignora las regiones de ventana y las esquinas de DWM son fijas de 8 px. Configuración usa el fondo de sistema de DWM. Los menús usan la política de acento, ya que el fondo de sistema se vuelve liso en ventanas que nunca están activas.
 
 Lanzamiento: `UseShellExecute` para rutas de disco. UWP usa `shell:AppsFolder\<AUMID>`. Si `OpenAppsOnDockMonitor` está activo, `DockLaunchPlacement` observa durante 5 segundos las ventanas de primer nivel nuevas (o la que pasa a primer plano) y las mueve a la pantalla del dock, con un tope de dos movimientos por ventana.
 
@@ -185,7 +192,7 @@ El botón Cerrar de la ventana de ajustes también está oculto; cierra la misma
 
 ## Decisiones que conviene no revertir sin motivo
 
-1. **Portable de verdad.** Datos junto al ejecutable, sin Registro ni registro de arranque automático. **Arrancar al inicio** explica cómo crear un acceso directo en `shell:startup`.
+1. **Portable de verdad.** Datos junto al ejecutable, sin escribir en el Registro ni registrar un arranque automático. El único valor que se lee es el ajuste de transparencia de Windows. **Arrancar al inicio** explica cómo crear un acceso directo en `shell:startup`.
 2. **Escritura durable.** Un `WriteAllText` cortado al apagar Windows dejaba JSON a medias y el siguiente arranque lo pisaba con valores de fábrica.
 3. **Píxeles lógicos como unidad canónica (esquema 3).** Mezclar px físicos, cm y porcentajes en el JSON hacía que el mismo archivo se viera distinto al cambiar de pantalla. Cm y % se derivan al pintar.
 4. **No guardar si el archivo está bloqueado.** Mejor mostrar valores por defecto en memoria que destruir el JSON.
@@ -274,3 +281,10 @@ Mantén las secciones anteriores alineadas con la aplicación actual. Cuando un 
 - Cambios: **Seleccionar color** abre un diálogo WPF dependiente de Configuración con espectro de tono/saturación, deslizador de valor, vistas previas y editores HEX/RGB/HSV. Confirmar copia el HEX a Configuración; cancelar lo conserva. El guardado sigue usando el flujo existente de colores con nombre. El diálogo reutiliza los recursos de Configuración y adapta su tamaño inicial al área útil de la pantalla de esa ventana.
 - Archivos: `ColorPickerWindow.xaml(.cs)`, integración en Configuración, localización y `ColorPickerTests.cs`. Sin nuevas dependencias ni cambios de persistencia.
 - Validación: pasaron los 10 grupos de regresión, incluidas conversiones, entradas inválidas, coordenadas del espectro y confirmación/cancelación modal. Se renderizaron y revisaron los temas claro y oscuro. NuGet emitió `NU1900` por su servicio de vulnerabilidades no disponible; la compilación terminó. El uso interactivo entre pantallas físicas queda como comprobación manual.
+
+## 2026-12-29 — Parpadeo del hover, icono de bandeja, rendimiento y transparencia
+
+- Cambios: los iconos ya no parpadean ni tiemblan al ampliarse; cada instancia conserva su icono de bandeja tras iniciar sesión; el hover se actualiza una vez por fotograma y las demás ventanas se comprueban cada 100 ms; Configuración se libera de la memoria al cerrarse; la pestaña lateral seleccionada mantiene su grosor normal; los separadores de los menús siguen el tema. Se agregaron el efecto de fondo del dock y la opción de transparencia para Configuración y los menús, ambos apagados por defecto y opcionales en configuraciones y presets existentes.
+- Archivos: ventanas principal y de configuración, `NativeTrayIcon`, `AppIcons`, `DockBackdrop`, `BackdropVisual`, `WindowsTransparency`, `DockContextMenuTheme`, modelos de configuración y presets, localización y `tests/ToolDock.RegressionTests`.
+- Riesgos: `BackdropVisual` depende de posiciones fijas de métodos COM, y sus tipos de efecto deben seguir siendo públicos y no anidados. Si el compositor falla, el dock conserva su fondo liso. El acrílico de los menús usa `SetWindowCompositionAttribute`, que no está documentada.
+- Validación: pasaron 13 grupos de regresión en Wine, no en Windows. El efecto de fondo, las esquinas, el deslizamiento, el orden Z, los menús y Configuración se revisaron con capturas en Windows 11 build 26300 al 100 % de escala. El parpadeo con el puntero real, el inicio de sesión con varias instancias, las pantallas con DPI mixto y la publicación Release autocontenida quedan como comprobaciones manuales.

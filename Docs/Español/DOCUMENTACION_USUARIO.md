@@ -84,7 +84,7 @@ Si hay más de una instancia, el icono de la bandeja muestra el número, por eje
 
 ## Configuración
 
-La ventana tiene una barra lateral. En **Tamaño y posición**, **Apariencia**, **Accesos de apps** y **Comportamiento**, **Restablecer** devuelve esa sección al preset de referencia. En **General**, restaura el idioma inglés y el tema oscuro.
+La ventana tiene una barra lateral. En **Tamaño y posición**, **Apariencia**, **Accesos de apps** y **Comportamiento**, **Restablecer** devuelve esa sección al preset de referencia. En **General**, restaura el idioma inglés y el tema oscuro, y apaga la transparencia.
 
 El preset de referencia es el seleccionado. Si el preset actual es **Personalizado**, se usa el último preset real que habías elegido (por defecto, **Predeterminado**).
 
@@ -104,6 +104,7 @@ Resume el uso y los archivos de configuración. **Arrancar al inicio** explica c
 
 - **Idioma:** español o inglés. También cambia los textos de la bandeja.
 - **Modo oscuro:** tema de Configuración y de los menús. El color del propio dock se elige en Apariencia.
+- **Efectos de transparencia en Configuración y menús:** dibuja la ventana de Configuración y los menús del dock y de la bandeja con el acrílico de Windows 11. Apagado por defecto. Como en otras apps de Windows, Configuración pasa a un color liso mientras no es la ventana activa.
 - **Pantalla:** pantalla donde se ancla el dock. **Predeterminado (principal)** sigue a la pantalla principal.
 - **Presets de configuración:** ver [Presets](#presets).
 
@@ -143,6 +144,9 @@ Las medidas de la interfaz están en píxeles lógicos (los mismos que usa Windo
 - **Esquinas redondeadas** y **Radio de las esquinas (px)**, de 0 a 32, con casillas independientes para cada esquina.
 - **Color de fondo**, con una lista de colores integrados.
 - **Opacidad del dock**, de 0 (transparente) a 100 (opaco). El valor de fábrica es 60.
+- **Efecto de fondo**: **Ninguno**, **Desenfoque** o **Acrílico**. Desenfoque suaviza lo que hay detrás del dock; Acrílico es más intenso y con más color. El efecto se ve a través del color del dock, así que baja la **Opacidad del dock** para notarlo más. Apagado por defecto.
+
+El efecto de fondo y la opción de transparencia de **General** necesitan los **Efectos de transparencia** activados en Windows (**Configuración > Personalización > Colores**).
 
 **Outline (contorno)**
 

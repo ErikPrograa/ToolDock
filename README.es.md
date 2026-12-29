@@ -58,7 +58,8 @@ Al abrir un acceso, esa ventana puede moverse a la pantalla donde está el dock.
 - Anclaje a los cuatro bordes, con orientación vertical en izquierda y derecha.
 - Accesos a `.exe`, `.lnk` y aplicaciones de Microsoft Store (UWP).
 - Reordenar, bloquear el orden, icono personalizado y efecto de ampliación al pasar el cursor.
-- Color, opacidad, contorno por lado, esquinas redondeadas y presets.
+- Color, opacidad, fondo con desenfoque o acrílico, contorno por lado, esquinas redondeadas y presets.
+- Transparencia de Windows 11 opcional en Configuración y los menús.
 - Autoocultar, siempre encima, reserva del área de trabajo y ocultar sobre pantalla completa, ventanas maximizadas o superpuestas.
 - Varias instancias, atajos de teclado globales e interfaz en español e inglés.
 

@@ -84,7 +84,7 @@ With more than one instance, the tray tooltip includes the number, for example `
 
 ## Settings
 
-The window has a sidebar. In **Size & Position**, **Appearance**, **App Shortcuts**, and **Behaviour**, **Reset** restores that section to the reference preset. In **General**, it restores English and the dark theme.
+The window has a sidebar. In **Size & Position**, **Appearance**, **App Shortcuts**, and **Behaviour**, **Reset** restores that section to the reference preset. In **General**, it restores English and the dark theme, and turns transparency off.
 
 The reference preset is the one currently selected. If the current preset is **Custom**, ToolDock uses the last real preset you had selected (by default, **Default**).
 
@@ -104,6 +104,7 @@ Summarizes usage and configuration files. **Launch on startup** explains how to 
 
 - **Language:** Spanish or English. Tray text follows the same choice.
 - **Dark mode:** theme for Settings and menus. The dock's own color is chosen under Appearance.
+- **Transparency effects in Settings and menus:** draws the Settings window and the dock and tray menus with Windows 11 acrylic. Off by default. Like in other Windows apps, Settings turns into a plain color while it is not the active window.
 - **Display:** which display the dock anchors to. **Default (primary)** follows the primary display.
 - **Configuration presets:** see [Presets](#presets).
 
@@ -143,6 +144,9 @@ On-screen measurements are logical pixels (the same unit Windows uses when it sc
 - **Rounded corners** and **Corner radius (px)**, from 0–32, with a checkbox for each corner.
 - **Background Color**, from a list of built-in colors.
 - **Dock opacity**, from 0 (transparent) to 100 (opaque). Factory value is 60.
+- **Background effect**: **None**, **Blur**, or **Acrylic**. Blur softens what is behind the dock; Acrylic is stronger and more colorful. The effect shows through the dock color, so lower **Dock opacity** to make it more visible. Off by default.
+
+The background effect and the transparency option in **General** need **Transparency effects** turned on in Windows (**Settings > Personalization > Colors**).
 
 **Outline**
 

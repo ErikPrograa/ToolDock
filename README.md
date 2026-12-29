@@ -58,7 +58,8 @@ Launching a shortcut can move that window onto the display where the dock is.
 - Anchoring to all four edges, with a vertical layout on the left and right.
 - Shortcuts to `.exe`, `.lnk`, and Microsoft Store (UWP) apps.
 - Reordering, locking the order, custom icons, and a magnification effect on hover.
-- Color, opacity, per-side outline, rounded corners, and presets.
+- Color, opacity, blur or acrylic background, per-side outline, rounded corners, and presets.
+- Optional Windows 11 transparency for Settings and menus.
 - Autohide, always on top, work-area reservation, and hiding over fullscreen, maximized, or overlapping windows.
 - Multiple instances, global hotkeys, and a Spanish / English interface.
 

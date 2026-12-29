@@ -272,7 +272,7 @@ public static class LocalizationService
             "OutlineShowAllEdges" => "Mostrar todos los bordes",
             "Theme" => "Tema",
             "DarkMode" => "Modo oscuro",
-            "TransparencyEffects" => "Efectos de transparencia en Ajustes y menús",
+            "TransparencyEffects" => "Efectos de transparencia en Configuración y menús",
             "AlwaysOnTop" => "Siempre encima",
             "OpenAppsOnDockMonitor" => "Abrir las apps en la pantalla del dock",
             "HideBehindTaskbar" => "Ocultar detrás de la barra de tareas",

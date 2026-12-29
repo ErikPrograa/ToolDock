@@ -12,6 +12,8 @@ The runner also checks the fullscreen-suppression default, that saves leave no l
 
 Color-picker checks cover HEX/RGB/HSV roundtrips, numeric limits, invalid input, spectrum coordinates, and brightness changes through black. Integration checks automatically close or confirm the modal picker before rendering and verify that only confirmation copies the color into Settings; they do not save a custom color or use real mouse input.
 
+Other checks cover the hover effect surviving `MouseLeave`, loading the tray icon while another instance starts, releasing Settings on close, and the background effect and transparency options, including that the acrylic effect types are visible to COM. They do not draw the effects.
+
 These checks do not replace an interactive check of autohide animation, cursor reveal, or mixed-DPI displays.
 
 Native checks also create a temporary window outside the virtual desktop without activating it. They exercise window filtering, both hide conditions, overlap versus edge contact, one-DIP activation and stable intersection bounds on all four dock edges. The dock itself is never shown. All test windows are closed afterwards.

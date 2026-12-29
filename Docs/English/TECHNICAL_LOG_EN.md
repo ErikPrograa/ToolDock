@@ -54,8 +54,11 @@ ToolDock/
     DockLaunchPlacement.cs moves the new window onto the dock display
     NativeTrayIcon.cs      native tray icon
     DockContextMenuTheme.cs
+    DockBackdrop.cs        blur/acrylic window placed right below the dock
+    WindowsTransparency.cs acrylic for regular windows and the Windows transparency setting
   Interop/
     User32.cs, Shell32.cs, DisplayConfig.cs
+    BackdropVisual.cs      Windows.UI.Composition through COM
 ```
 
 ## UI terminology and internal names
@@ -93,7 +96,7 @@ Arguments (`App.ParseStartupOptions`; reset requests are handled first by `Troub
 
 Instances take a local `Mutex` whose name includes a hash of the data folder. The first uses `config.json`; instance N (≥ 2) uses `config.instanceN.json`. Practical cap: 32.
 
-The tray icon is native (`NativeTrayIcon`), not the WinForms `NotifyIcon`. Left-click and the Settings items in the dock and tray menus call `OpenSettings()` with its default category, General. The context menu is themed with the light/dark theme.
+The tray icon is native (`NativeTrayIcon`), not the WinForms `NotifyIcon`. Left-click and the Settings items in the dock and tray menus call `OpenSettings()` with its default category, General. The context menu is themed with the light/dark theme. Each instance uses its own icon id and temporary icon file, and a timer checks that Explorer still has the icon: every second while it is missing, every 30 seconds otherwise.
 
 Reset workers run from the same executable before reserving an instance slot. They wait for the affected processes to exit before changing files. Instance resets remove the configuration family through `DurableFile.DeleteFamily`; reset-all finds every `config.json` / `config.instanceN.json` in the data folder and relaunches the number of running instances. Hard reset uses `SHFileOperationW` to send every top-level JSON plus `Backups_TD/` and `Temp_TD/` to the Recycle Bin, then relaunches one instance. Process discovery is limited to the same executable path. Only hard reset asks for confirmation.
 
@@ -125,7 +128,7 @@ Ranges enforced by the model (not only by the UI):
 | Autohide slide | 0 | 1200 ms | 150 |
 | Autohide delays | 0 | 4000 ms | show 150, hide 250 |
 
-Other factory values: top edge, centered alignment, rounded corners on all four sides, background `#1F1F1F`, white outline on all four sides, hover on, autohide off, proximity reveal, always-on-top on. English language, dark theme.
+Other factory values: top edge, centered alignment, rounded corners on all four sides, background `#1F1F1F`, white outline on all four sides, hover on, autohide off, proximity reveal, always-on-top on, no background effect. English language, dark theme, transparency off.
 
 `DoNotShowOverFullscreen` defaults to `true` in new configurations, `ResetBehaviour`, and the Default preset. A saved `false` value in an existing configuration is preserved on load.
 
@@ -165,7 +168,11 @@ Autohide: show and hide timers, edge or proximity mode, optional slide animation
 
 `HideWhenMaximized` and `HideWhenWindowIntersects` are mutually exclusive opt-in modes: selecting one clears the other in the model. Legacy configurations and presets with both enabled prefer intersection, regardless of JSON property order. With neither enabled, normal autohide applies. Window detection ignores invisible, minimized, cloaked, and shell windows. Intersection uses the visible dock frame at its resting position, even while its content is hidden or sliding, and compares screen coordinates so it also handles windows spanning displays. Without overlap, this mode keeps the dock visible even if a window is maximized.
 
-Hover is not a `Storyboard`. `MouseMove` and `PointerTrackerTimer_Tick` update each icon's scale from its distance to the pointer and offset it so growth does not overlap (`UpdateFisheyeScale`). Its radius has a fixed 20–400 DIP range, independent of the 1–400 DIP autohide activation distance, including after loading settings, applying presets, or refreshing DPI metrics.
+Hover is not a `Storyboard`. `MouseMove` and `PointerTrackerTimer_Tick` request an update, applied once per rendered frame, that sets each icon's scale from its distance to the pointer and offset it so growth does not overlap (`UpdateFisheyeScale`). Its radius has a fixed 20–400 DIP range, independent of the 1–400 DIP autohide activation distance, including after loading settings, applying presets, or refreshing DPI metrics.
+
+Only the pointer tracker ends the hover effect. `MouseLeave` must not reset it: the window is transparent around the icons, so it also fires inside the hover zone. While an icon is magnified it is drawn from a `BitmapCache` taken at full hover size; at rest there is no cache.
+
+Background effect: `DockBackdrop` is a separate window right below the dock that follows it on `WM_WINDOWPOSCHANGED` and, during the autohide slide, on every frame. `BackdropVisual` clips the effect to the dock corners through Windows.UI.Composition, because the accent policy ignores window regions and DWM corners are fixed at 8 px. Settings uses the DWM system backdrop. Menus use the accent policy, since the system backdrop turns plain on windows that are never active.
 
 Launch: `UseShellExecute` for disk paths. UWP uses `shell:AppsFolder\<AUMID>`. When `OpenAppsOnDockMonitor` is on, `DockLaunchPlacement` watches new top-level windows (or the one that becomes foreground) for 5 seconds and moves them to the dock display, at most twice per window.
 
@@ -185,7 +192,7 @@ The settings window's Close button is hidden as well; the window close button do
 
 ## Decisions worth not reverting casually
 
-1. **Actually portable.** Data sits next to the executable, with no Registry use or automatic startup registration. **Launch on startup** explains how the user can create a `shell:startup` shortcut.
+1. **Actually portable.** Data sits next to the executable, with no Registry writes or automatic startup registration. The only value read is the Windows transparency setting. **Launch on startup** explains how the user can create a `shell:startup` shortcut.
 2. **Durable writes.** A `WriteAllText` cut off when Windows shuts down left a half-written JSON, and the next start overwrote it with factory defaults.
 3. **Logical pixels as the canonical unit (schema 3).** Mixing physical pixels, centimeters, and percentages in JSON made the same file look different after a display change. Centimeters and percentages are derived when drawing.
 4. **Do not save when the file is locked.** Showing in-memory defaults is better than destroying the JSON.
@@ -274,3 +281,10 @@ Keep the sections above aligned with the current app. When a change affects beha
 - Changes: **Select color** opens an owned WPF dialog with a hue/saturation spectrum, value slider, previews, and HEX/RGB/HSV editors. Confirmation copies HEX into Settings; cancellation leaves it unchanged. Saving still uses the existing named-color flow. The dialog reuses Settings resources and fits its initial size to the owner's display work area.
 - Files: `ColorPickerWindow.xaml(.cs)`, Settings integration, localization, and `ColorPickerTests.cs`. No new dependencies or persistence changes.
 - Validation: all 10 regression groups passed, including color conversion, invalid input, spectrum coordinates, and modal confirmation/cancellation. Light and dark layouts were rendered and inspected. NuGet reported `NU1900` for its unavailable vulnerability service; the build completed. Interactive use across physical displays remains a manual check.
+
+## 2026-12-29 — Hover flicker, tray icon, performance, and transparency
+
+- Changes: icons no longer flicker or tremble while magnified; each instance keeps its tray icon after sign-in; hover updates once per frame and other windows are checked every 100 ms; Settings is released from memory on close; the selected sidebar tab keeps its normal weight; menu separators follow the theme. Added the dock background effect and the transparency option for Settings and menus, both off by default and optional in existing configurations and presets.
+- Files: main and settings windows, `NativeTrayIcon`, `AppIcons`, `DockBackdrop`, `BackdropVisual`, `WindowsTransparency`, `DockContextMenuTheme`, configuration and preset models, localization, and `tests/ToolDock.RegressionTests`.
+- Risks: `BackdropVisual` depends on fixed COM method positions, and its effect types must stay public and not nested. If the compositor fails, the dock keeps its plain background. The menu acrylic uses the undocumented `SetWindowCompositionAttribute`.
+- Validation: 13 regression groups passed under Wine, not on Windows. The background effect, corners, slide, Z-order, menus, and Settings were checked with captures on Windows 11 build 26300 at 100% scaling. Flicker with a real pointer, sign-in with several instances, mixed-DPI displays, and the self-contained Release publish remain manual checks.
