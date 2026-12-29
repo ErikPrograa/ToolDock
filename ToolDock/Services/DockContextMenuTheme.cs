@@ -50,7 +50,8 @@ internal static class DockContextMenuTheme
         separatorStyle.Setters.Add(new Setter(Separator.OverridesDefaultStyleProperty, true));
         separatorStyle.Setters.Add(new Setter(Separator.TemplateProperty, BuildSeparatorTemplate(borderBrush)));
         separatorStyle.Seal();
-        contextMenu.Resources[typeof(Separator)] = separatorStyle;
+        // Menus look their separators up by this key, not by type.
+        contextMenu.Resources[MenuItem.SeparatorStyleKey] = separatorStyle;
     }
 
     private static SolidColorBrush FrozenBrush(Color color)
