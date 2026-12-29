@@ -29,7 +29,8 @@ internal static class Program
             ("Settings preset tracking, copying and translations", SettingsPresetsAndTranslations),
             ("Color picker conversion, validation and dialog actions", ColorPickerTests.Run),
             ("Native window filters and visible-frame geometry", NativeAutoHideTests.Run),
-            ("Instance configuration files stay separate from the other JSON", InstanceConfigFiles)
+            ("Instance configuration files stay separate from the other JSON", InstanceConfigFiles),
+            ("Tray icon loads while another instance is starting", TrayIconDuringParallelStartup)
         ];
 
         var failures = 0;
@@ -50,6 +51,17 @@ internal static class Program
         application.Shutdown();
         Console.WriteLine($"{tests.Length - failures}/{tests.Length} regression checks passed.");
         return failures == 0 ? 0 : 1;
+    }
+
+    private static void TrayIconDuringParallelStartup()
+    {
+        // Two instances launched together used to write the same temporary file, and one lost its icon.
+        var directory = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), "ToolDock"));
+        using var otherInstance = File.Create(Path.Combine(directory.FullName, "trayicon.ico"));
+        var load = typeof(MainWindow).Assembly.GetType("ToolDock.Services.AppIcons")!.GetMethod("LoadTrayIcon")!;
+        var (handle, owned) = ((IntPtr, bool))load.Invoke(null, null)!;
+        Check(owned && handle != IntPtr.Zero, "The ToolDock icon is loaded, not the generic Windows one");
+        Equal(1, directory.GetFiles("trayicon*").Length, "No temporary icon is left behind");
     }
 
     private static void DistanceRanges()

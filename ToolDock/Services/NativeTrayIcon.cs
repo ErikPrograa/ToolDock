@@ -23,10 +23,11 @@ internal sealed class NativeTrayIcon : IDisposable
     private const int WmRButtonUp = 0x0205;
     private const int WmLButtonDblClk = 0x0203;
     private const int WmContextMenu = 0x007B;
-    private const uint TrayIconId = 1;
+    private static readonly TimeSpan MissingCheckInterval = TimeSpan.FromSeconds(1);
+    private static readonly TimeSpan PresentCheckInterval = TimeSpan.FromSeconds(30);
 
     private readonly HwndSource _source;
-    private readonly DispatcherTimer _retryTimer;
+    private readonly DispatcherTimer _checkTimer;
     private readonly uint _taskbarCreatedMessage;
     private NOTIFYICONDATA _data;
     private bool _added;
@@ -37,7 +38,11 @@ internal sealed class NativeTrayIcon : IDisposable
     public event Action? LeftClick;
     public event Action? RightClick;
 
-    public NativeTrayIcon(string toolTip)
+    /// <param name="iconId">
+    /// Different for each instance: Windows remembers tray icons by executable path and id, so
+    /// instances that share both also share a single entry and one of them can be left out.
+    /// </param>
+    public NativeTrayIcon(string toolTip, uint iconId)
     {
         _toolTip = TruncateTip(toolTip);
         var parameters = new HwndSourceParameters("ToolDockNotifyIcon")
@@ -58,19 +63,17 @@ internal sealed class NativeTrayIcon : IDisposable
         {
             cbSize = Marshal.SizeOf<NOTIFYICONDATA>(),
             hWnd = _source.Handle,
-            uID = TrayIconId,
+            uID = iconId,
             uFlags = NifMessage | NifIcon | NifTip,
             uCallbackMessage = TrayCallbackMessage,
             hIcon = trayIcon,
             szTip = _toolTip
         };
 
-        _retryTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
-        _retryTimer.Tick += RetryTimer_Tick;
-        if (!TryAdd())
-        {
-            _retryTimer.Start();
-        }
+        _checkTimer = new DispatcherTimer();
+        _checkTimer.Tick += CheckTimer_Tick;
+        EnsureIcon();
+        _checkTimer.Start();
     }
 
     public string ToolTip
@@ -149,13 +152,11 @@ internal sealed class NativeTrayIcon : IDisposable
         }
 
         _disposed = true;
-        _retryTimer.Stop();
-        _retryTimer.Tick -= RetryTimer_Tick;
-        if (_added)
-        {
-            Shell_NotifyIcon(NimDelete, ref _data);
-            _added = false;
-        }
+        _checkTimer.Stop();
+        _checkTimer.Tick -= CheckTimer_Tick;
+        // Even when it looks missing: the shell can add an icon and still report a timeout.
+        Shell_NotifyIcon(NimDelete, ref _data);
+        _added = false;
 
         if (_ownsIcon && _data.hIcon != IntPtr.Zero)
         {
@@ -168,33 +169,25 @@ internal sealed class NativeTrayIcon : IDisposable
         _source.Dispose();
     }
 
-    private void RetryTimer_Tick(object? sender, EventArgs e)
-    {
-        if (TryAdd())
-        {
-            _retryTimer.Stop();
-        }
-    }
+    private void CheckTimer_Tick(object? sender, EventArgs e) => EnsureIcon();
 
-    private bool TryAdd()
+    /// <summary>
+    /// Refreshes the icon, or adds it again if the shell no longer has it. At sign-in Explorer can
+    /// drop or time out a registration and never report it, so one successful add is not enough.
+    /// </summary>
+    private void EnsureIcon()
     {
         _data.uFlags = NifMessage | NifIcon | NifTip;
         _data.szTip = _toolTip;
-        if (!Shell_NotifyIcon(NimAdd, ref _data))
-        {
-            return false;
-        }
-
-        _added = true;
-        return true;
+        _added = Shell_NotifyIcon(NimModify, ref _data) || Shell_NotifyIcon(NimAdd, ref _data);
+        _checkTimer.Interval = _added ? PresentCheckInterval : MissingCheckInterval;
     }
 
     private IntPtr WndProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
     {
         if (msg == (int)_taskbarCreatedMessage)
         {
-            _added = false;
-            TryAdd();
+            EnsureIcon();
             handled = true;
             return IntPtr.Zero;
         }

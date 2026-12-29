@@ -9,5 +9,6 @@
   <ItemGroup>
     <ProjectReference Include="../../ToolDock/ToolDock.csproj" />
     <Resource Include="../../TDicons/icon.ico" Link="Assets/icon.ico" />
+    <Resource Include="../../TDicons/trayicon.ico" Link="Assets/trayicon.ico" />
   </ItemGroup>
 </Project>

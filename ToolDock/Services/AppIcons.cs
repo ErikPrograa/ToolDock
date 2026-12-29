@@ -11,9 +11,11 @@ internal static class AppIcons
 
     public static (IntPtr Handle, bool Owned) LoadTrayIcon()
     {
+        string? path = null;
         try
         {
-            var path = MaterializePackResource(TrayIconPackUri, "trayicon.ico");
+            // One file per process: instances that start together must not write to the same one.
+            path = MaterializePackResource(TrayIconPackUri, $"trayicon-{Environment.ProcessId}.ico");
             if (path is null)
             {
                 return (User32.LoadApplicationIcon(), false);
@@ -32,6 +34,25 @@ internal static class AppIcons
         catch
         {
             return (User32.LoadApplicationIcon(), false);
+        }
+        finally
+        {
+            DeleteQuietly(path);
+        }
+    }
+
+    private static void DeleteQuietly(string? path)
+    {
+        try
+        {
+            if (path is not null)
+            {
+                File.Delete(path);
+            }
+        }
+        catch
+        {
+            // A leftover temporary icon does no harm.
         }
     }
 

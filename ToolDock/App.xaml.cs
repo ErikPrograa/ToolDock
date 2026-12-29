@@ -289,7 +289,7 @@ public partial class App : System.Windows.Application
     private void SetupTrayIcon()
     {
         var tip = string.IsNullOrWhiteSpace(_instanceLabel) ? "ToolDock" : $"ToolDock {_instanceLabel}";
-        _trayIcon = new NativeTrayIcon(tip);
+        _trayIcon = new NativeTrayIcon(tip, (uint)_instanceIndex);
         _trayIcon.LeftClick += OnTrayLeftClick;
         _trayIcon.RightClick += OnTrayRightClick;
 
