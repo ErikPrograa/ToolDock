@@ -85,7 +85,6 @@
                  PreviewMouseLeftButtonDown="DockList_PreviewMouseLeftButtonDown"
                  PreviewMouseMove="DockList_PreviewMouseMove"
                  MouseMove="DockList_MouseMove"
-                 MouseLeave="DockList_MouseLeave"
                  ContextMenuOpening="DockList_ContextMenuOpening"
                  MouseDoubleClick="DockList_MouseDoubleClick"
                  DragOver="DockList_DragOver"
@@ -164,13 +163,30 @@
                                           CommandParameter="{Binding}" />
                             </ContextMenu>
                         </Border.ContextMenu>
-                        <Image Width="{Binding DataContext.Config.IconSize, RelativeSource={RelativeSource AncestorType=Window}}"
-                               Height="{Binding DataContext.Config.IconSize, RelativeSource={RelativeSource AncestorType=Window}}"
-                               Source="{Binding Icon}"
-                               Stretch="Uniform"
-                               RenderOptions.BitmapScalingMode="Fant"
-                               SnapsToDevicePixels="True"
-                               UseLayoutRounding="True" />
+                        <!--
+                            Fant resamples to whole pixels on every scale step, so a growing icon trembles.
+                            While magnified, the icon is drawn from one Fant copy taken at full hover size
+                            and scaled linearly. At rest there is no cache and it draws as before.
+                        -->
+                        <Decorator RenderOptions.BitmapScalingMode="Linear">
+                            <Decorator.Style>
+                                <Style TargetType="Decorator">
+                                    <Setter Property="CacheMode" Value="{Binding MagnifiedIconCache, RelativeSource={RelativeSource AncestorType=Window}}" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding Scale}" Value="1">
+                                            <Setter Property="CacheMode" Value="{x:Null}" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Decorator.Style>
+                            <Image Width="{Binding DataContext.Config.IconSize, RelativeSource={RelativeSource AncestorType=Window}}"
+                                   Height="{Binding DataContext.Config.IconSize, RelativeSource={RelativeSource AncestorType=Window}}"
+                                   Source="{Binding Icon}"
+                                   Stretch="Uniform"
+                                   RenderOptions.BitmapScalingMode="Fant"
+                                   SnapsToDevicePixels="True"
+                                   UseLayoutRounding="True" />
+                        </Decorator>
                     </Border>
                 </DataTemplate>
             </ListBox.ItemTemplate>

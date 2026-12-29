@@ -31,6 +31,7 @@ internal static class NativeAutoHideTests
             CheckDockGeometry(dock, config);
             CheckScreenEdgeReveal(dock, config);
             CheckAutohideWhileDragging(dock, config);
+            CheckHoverSurvivesMouseLeave(dock);
             Check(!dock.IsVisible, "The test never displays the dock");
         }
         finally
@@ -46,6 +47,21 @@ internal static class NativeAutoHideTests
             DockMetrics.WorkAreaSpanLogicalProvider = previousSpan;
             directory.Delete(recursive: true);
         }
+    }
+
+    private static void CheckHoverSurvivesMouseLeave(MainWindow dock)
+    {
+        var item = new DockItemViewModel("test", "test", null);
+        dock.Items.Add(item);
+        item.Scale = 1.5;
+        ((UIElement)dock.FindName("DockList")).RaiseEvent(new System.Windows.Input.MouseEventArgs(
+            System.Windows.Input.Mouse.PrimaryDevice, 0) { RoutedEvent = UIElement.MouseLeaveEvent });
+        Check(item.Scale == 1.5, "Leaving through a transparent pixel does not cancel the magnification");
+
+        item.Scale = 1.0005;
+        Call(dock, "ResetFisheyeScale");
+        Check(item.Scale == 1.0, "Reset returns to exactly 1 so the icon is drawn at rest");
+        dock.Items.Remove(item);
     }
 
     private static void CheckWindowFilters(MainWindow dock, DockConfig config, IntPtr self)

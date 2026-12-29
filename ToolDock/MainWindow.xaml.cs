@@ -144,6 +144,17 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
     public ObservableCollection<DockItemViewModel> Items { get; } = [];
 
+    /// <summary>Cache that draws magnified icons: sharp at the largest hover size, in physical pixels.</summary>
+    public BitmapCache MagnifiedIconCache
+    {
+        get
+        {
+            var cache = new BitmapCache(GetMaxHoverScale() * DockMetrics.GetDpiScale());
+            cache.Freeze();
+            return cache;
+        }
+    }
+
     public Thickness ItemMargin => new(Config.IconSpacing / 2.0);
 
     public CornerRadius DockCornerRadius
@@ -665,6 +676,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         PositionDockWindow();
         UpdateMonitorClip();
 
+        NotifyPropertyChanged(nameof(MagnifiedIconCache));
         NotifyPropertyChanged(nameof(ItemMargin));
         NotifyPropertyChanged(nameof(DockCornerRadius));
         NotifyPropertyChanged(nameof(DockBackgroundBrush));
@@ -1194,18 +1206,13 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
     private void DockList_MouseMove(object sender, WpfMouseEventArgs e)
     {
-        if (_isDraggingInternal || Items.Count == 0)
+        if (_isDraggingInternal || _isHiddenByAutohide || Items.Count == 0)
         {
             return;
         }
 
         var pointer = e.GetPosition(DockList);
         UpdateFisheyeScale(pointer);
-    }
-
-    private void DockList_MouseLeave(object sender, WpfMouseEventArgs e)
-    {
-        ResetFisheyeScale();
     }
 
     private void DockList_ContextMenuOpening(object sender, ContextMenuEventArgs e)
@@ -1356,6 +1363,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             return;
         }
 
+        _fisheyeNeedsReset = true;
         var range = Math.Max(1, Config.HoverEffectRadius);
         var magnification = Config.HoverMagnification / 100.0;
 
@@ -1430,8 +1438,14 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         }
     }
 
+    /// <summary>
+    /// Only the pointer tracker ends the hover effect, never MouseLeave: the window is transparent
+    /// around the icons, so MouseLeave also fires with the pointer still in the hover zone, and
+    /// resetting there made the icons flicker between their normal and magnified size.
+    /// </summary>
     private void ResetFisheyeScale()
     {
+        _fisheyeNeedsReset = false;
         foreach (var item in Items)
         {
             item.Scale = 1.0;
@@ -2007,13 +2021,11 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             if (pointerMoved || !_pointerTrackerInHoverZone)
             {
                 UpdateFisheyeScale(pointerDock);
-                _fisheyeNeedsReset = true;
             }
         }
         else if (_fisheyeNeedsReset)
         {
             ResetFisheyeScale();
-            _fisheyeNeedsReset = false;
         }
 
         _pointerTrackerInHoverZone = inHoverZone;
@@ -2077,7 +2089,6 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         if (_hiddenByFullscreen)
         {
             ResetFisheyeScale();
-            _fisheyeNeedsReset = false;
         }
     }
 

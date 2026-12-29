@@ -31,7 +31,8 @@ public sealed class DockItemViewModel : INotifyPropertyChanged
         get => _scale;
         set
         {
-            if (Math.Abs(_scale - value) < 0.001)
+            // Exact comparison: the icon must come back to exactly 1 to be drawn at rest again.
+            if (_scale == value)
             {
                 return;
             }
