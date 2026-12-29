@@ -88,6 +88,8 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     private bool _iconCentersValid;
     private long _lastWindowCheckTick;
     private bool _windowsRequireAutohide;
+    private DockBackdrop? _backdrop;
+    private long _backdropSlideEndTick;
     private bool _pointerTrackerInHoverZone;
 
     public event PropertyChangedEventHandler? PropertyChanged;
@@ -189,8 +191,20 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         }
     }
 
-    public System.Windows.Media.Brush DockBackgroundBrush =>
-        FrozenBrush(ApplyOpacity(ParseSolidColor(), Config.DockOpacity));
+    public System.Windows.Media.Brush DockBackgroundBrush
+    {
+        get
+        {
+            var color = ApplyOpacity(ParseSolidColor(), Config.DockOpacity);
+            if (color.A == 0 && Config.BackgroundEffect != DockBackgroundEffect.None)
+            {
+                // Fully transparent pixels let clicks through, and here they would land on the backdrop.
+                color.A = 1;
+            }
+
+            return FrozenBrush(color);
+        }
+    }
 
     public System.Windows.Media.Brush DockBorderBrush =>
         Config.ShowOutline
@@ -444,6 +458,9 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         Closed -= MainWindow_Closed;
         UnregisterAppBar();
         UnregisterHotkeys();
+        StopBackdropSlide();
+        _backdrop?.Dispose();
+        _backdrop = null;
         if (_hwndSource is not null)
         {
             _hwndSource.RemoveHook(WndProc);
@@ -533,6 +550,10 @@ public partial class MainWindow : Window, INotifyPropertyChanged
                     ScheduleWorkAreaReposition();
                 }
 
+                break;
+            case User32.WM_WINDOWPOSCHANGED:
+                // Covers moving, resizing, showing, hiding and every Z-order change.
+                UpdateBackdrop();
                 break;
             case User32.WM_DISPLAYCHANGE:
                 ScheduleWorkAreaReposition();
@@ -702,6 +723,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
         PositionDockWindow();
         UpdateMonitorClip();
+        ApplyBackgroundEffect();
 
         NotifyPropertyChanged(nameof(MagnifiedIconCache));
         NotifyPropertyChanged(nameof(ItemMargin));
@@ -753,7 +775,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         {
             // Only when the flag must be cleared: HWND_NOTOPMOST also raises the window above
             // normal windows, and without AlwaysOnTop the dock must not jump in front of anyone.
-            if (HasTopmostStyle(hwnd))
+            if (User32.IsTopmost(hwnd))
             {
                 SetDockWindowZOrder(hwnd, User32.HWND_NOTOPMOST);
             }
@@ -766,9 +788,6 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         var taskbar = IsBehindTaskbarMode ? FindTaskbarWindowForActiveMonitor() : IntPtr.Zero;
         SetDockWindowZOrder(hwnd, taskbar != IntPtr.Zero ? taskbar : User32.HWND_TOPMOST);
     }
-
-    private static bool HasTopmostStyle(IntPtr hwnd) =>
-        (User32.GetWindowLong(hwnd, User32.GWL_EXSTYLE) & User32.WS_EX_TOPMOST) != 0;
 
     private static void SetDockWindowZOrder(IntPtr hwnd, IntPtr insertAfter)
     {
@@ -989,6 +1008,8 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             DockContentTranslate.BeginAnimation(TranslateTransform.YProperty, null);
             DockContentTranslate.X = contentOffsetX;
             DockContentTranslate.Y = contentOffsetY;
+            StopBackdropSlide();
+            UpdateBackdrop();
             return;
         }
 
@@ -1003,6 +1024,82 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         };
         DockContentTranslate.BeginAnimation(TranslateTransform.XProperty, xAnim, HandoffBehavior.SnapshotAndReplace);
         DockContentTranslate.BeginAnimation(TranslateTransform.YProperty, yAnim, HandoffBehavior.SnapshotAndReplace);
+        if (_backdrop is not null)
+        {
+            StopBackdropSlide();
+            _backdropSlideEndTick = Environment.TickCount64 + Config.AutoHideSlideDurationMs + 100;
+            CompositionTarget.Rendering += BackdropSlide_Rendering;
+        }
+    }
+
+    /// <summary>The slide is a WPF animation inside the dock window, so the backdrop follows it frame by frame.</summary>
+    private void BackdropSlide_Rendering(object? sender, EventArgs e)
+    {
+        UpdateBackdrop();
+        if (Environment.TickCount64 >= _backdropSlideEndTick)
+        {
+            StopBackdropSlide();
+        }
+    }
+
+    private void StopBackdropSlide() => CompositionTarget.Rendering -= BackdropSlide_Rendering;
+
+    private void ApplyBackgroundEffect()
+    {
+        if (!IsLoaded)
+        {
+            return;
+        }
+
+        var effect = Config.BackgroundEffect;
+        if (effect != DockBackgroundEffect.None && !WindowsTransparency.IsEnabledInWindows)
+        {
+            effect = DockBackgroundEffect.None;
+        }
+
+        if ((_backdrop?.Effect ?? DockBackgroundEffect.None) != effect)
+        {
+            _backdrop?.Dispose();
+            _backdrop = DockBackdrop.TryCreate(effect);
+        }
+
+        UpdateBackdrop();
+    }
+
+    private void UpdateBackdrop()
+    {
+        // While closing, the last position messages arrive when the window no longer has a source.
+        if (_backdrop is null || PresentationSource.FromVisual(this) is null)
+        {
+            return;
+        }
+
+        var hwnd = new WindowInteropHelper(this).Handle;
+        if (Visibility != Visibility.Visible || !User32.GetWindowRect(hwnd, out var window))
+        {
+            _backdrop.Hide();
+            return;
+        }
+
+        var left = ResolveAlignedOffset(Width, DockFrameWidth, DockFrameHorizontalAlignment) + DockContentTranslate.X;
+        var top = ResolveAlignedOffset(Height, DockFrameHeight, DockFrameVerticalAlignment) + DockContentTranslate.Y;
+        try
+        {
+            _backdrop.Update(
+                hwnd,
+                new Rect(
+                    PointToScreen(new WpfPoint(left, top)),
+                    PointToScreen(new WpfPoint(left + DockFrameWidth, top + DockFrameHeight))),
+                new Rect(window.Left, window.Top, window.Width, window.Height),
+                DockCornerRadius,
+                DockMetrics.GetDpiScale());
+        }
+        catch (System.Runtime.InteropServices.COMException)
+        {
+            // The effect is decoration: if the compositor fails, the dock goes on without it.
+            _backdrop.Dispose();
+            _backdrop = null;
+        }
     }
 
     private void Window_MouseEnter(object sender, WpfMouseEventArgs e)
@@ -1373,6 +1470,8 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         }
 
         LoadItemsFromConfig();
+        _backdrop?.Dispose();
+        _backdrop = null;
         UpdateDockVisualsAndLayout();
         PositionDockWindow(animate: false);
         ResetFisheyeScale();

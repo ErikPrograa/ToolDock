@@ -21,6 +21,14 @@ public enum ButtonAlignment
     End
 }
 
+/// <summary>Effect drawn behind the dock background color.</summary>
+public enum DockBackgroundEffect
+{
+    None,
+    Blur,
+    Acrylic
+}
+
 public enum AppTheme
 {
     Light,
@@ -119,6 +127,7 @@ public sealed class DockConfig : INotifyPropertyChanged
     private const double OutlineThicknessDefault = 1;
 
     private int _dockOpacity = 60;
+    private DockBackgroundEffect _backgroundEffect = DockBackgroundEffect.None;
     private bool _enableHoverEffects = true;
     private int _hoverMagnification = 90;
     private ButtonAlignment _buttonAlignment = ButtonAlignment.Center;
@@ -357,6 +366,12 @@ public sealed class DockConfig : INotifyPropertyChanged
     {
         get => _dockOpacity;
         set => SetField(ref _dockOpacity, Math.Clamp(value, 0, 100));
+    }
+
+    public DockBackgroundEffect BackgroundEffect
+    {
+        get => _backgroundEffect;
+        set => SetField(ref _backgroundEffect, value);
     }
 
     public bool EnableHoverEffects
@@ -818,6 +833,7 @@ public sealed class DockConfig : INotifyPropertyChanged
     public void ResetAppearance()
     {
         DockOpacity = 60;
+        BackgroundEffect = DockBackgroundEffect.None;
         RoundedCorners = true;
         CornerRadius = GetCornerRadiusDefault();
         RoundedCornerTopLeft = true;

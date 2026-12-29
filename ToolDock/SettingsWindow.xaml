@@ -1057,6 +1057,19 @@
                                          KeyDown="NumericTextBox_KeyDown"
                                          Tag="DockOpacitySlider|0|100" />
                             </Grid>
+                            <TextBlock x:Name="BackgroundEffectLabel" />
+                            <ComboBox x:Name="BackgroundEffectCombo"
+                                      Margin="0,4,0,6"
+                                      SelectedValue="{Binding Config.BackgroundEffect}"
+                                      SelectedValuePath="Tag">
+                                <ComboBoxItem x:Name="BackgroundEffectNoneOption" Tag="{x:Static models:DockBackgroundEffect.None}" />
+                                <ComboBoxItem x:Name="BackgroundEffectBlurOption" Tag="{x:Static models:DockBackgroundEffect.Blur}" />
+                                <ComboBoxItem x:Name="BackgroundEffectAcrylicOption" Tag="{x:Static models:DockBackgroundEffect.Acrylic}" />
+                            </ComboBox>
+                            <TextBlock x:Name="BackgroundEffectHintText"
+                                       FontSize="12"
+                                       TextWrapping="Wrap"
+                                       Foreground="{DynamicResource MutedForegroundBrush}" />
 
                                 </StackPanel>
                             </Border>

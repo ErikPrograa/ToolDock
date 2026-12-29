@@ -22,6 +22,12 @@ internal static class NativeAutoHideTests
         var dock = new MainWindow(new ConfigService(Path.Combine(directory.FullName, "config.json")), config, "test");
         try
         {
+            // Closing the app sends position messages to a window that is already disconnected.
+            var backdrop = typeof(MainWindow).GetField("_backdrop", PrivateInstance)!;
+            backdrop.SetValue(dock, System.Runtime.CompilerServices.RuntimeHelpers.GetUninitializedObject(backdrop.FieldType));
+            Call(dock, "UpdateBackdrop");
+            backdrop.SetValue(dock, null);
+
             Check((bool)Call(dock, "ShouldAutohideHideForWindows"), "No conditions retain ordinary autohide");
             var self = new WindowInteropHelper(dock).EnsureHandle();
             dock.Loaded -= (RoutedEventHandler)Delegate.CreateDelegate(typeof(RoutedEventHandler), dock,

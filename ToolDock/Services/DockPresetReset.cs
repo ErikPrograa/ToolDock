@@ -38,6 +38,7 @@ public static class DockPresetReset
             Offset = source.Offset,
             AlignmentOffset = source.AlignmentOffset,
             DockOpacity = source.DockOpacity,
+            BackgroundEffect = source.BackgroundEffect,
             RoundedCorners = source.RoundedCorners,
             CornerRadius = source.CornerRadius,
             RoundedCornerTopLeft = source.RoundedCornerTopLeft,

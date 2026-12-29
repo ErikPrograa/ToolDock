@@ -1348,6 +1348,7 @@ public partial class SettingsWindow : Window, INotifyPropertyChanged
                Math.Abs(a.Offset - b.Offset) < 0.001 &&
                Math.Abs(a.AlignmentOffset - b.AlignmentOffset) < 0.001 &&
                a.DockOpacity == b.DockOpacity &&
+               a.BackgroundEffect == b.BackgroundEffect &&
                a.RoundedCorners == b.RoundedCorners &&
                Math.Abs(a.CornerRadius - b.CornerRadius) < 0.001 &&
                Math.Abs(a.OutlineThickness - b.OutlineThickness) < 0.001 &&
@@ -1390,7 +1391,7 @@ public partial class SettingsWindow : Window, INotifyPropertyChanged
     {
         return propertyName is nameof(DockConfig.Edge) or nameof(DockConfig.AutoAdjustDockWidth) or nameof(DockConfig.DockWidth) or nameof(DockConfig.DockHeight) or nameof(DockConfig.Offset) or
                nameof(DockConfig.AlignmentOffset) or
-               nameof(DockConfig.DockOpacity) or nameof(DockConfig.RoundedCorners) or nameof(DockConfig.SolidColorHex) or nameof(DockConfig.ShowOutline) or
+               nameof(DockConfig.DockOpacity) or nameof(DockConfig.BackgroundEffect) or nameof(DockConfig.RoundedCorners) or nameof(DockConfig.SolidColorHex) or nameof(DockConfig.ShowOutline) or
                nameof(DockConfig.RoundedCornerTopLeft) or nameof(DockConfig.RoundedCornerTopRight) or nameof(DockConfig.RoundedCornerBottomLeft) or nameof(DockConfig.RoundedCornerBottomRight) or
                nameof(DockConfig.OutlineEdgeTop) or nameof(DockConfig.OutlineEdgeBottom) or nameof(DockConfig.OutlineEdgeLeft) or nameof(DockConfig.OutlineEdgeRight) or
                nameof(DockConfig.OutlineColorHex) or nameof(DockConfig.OutlineOpacity) or nameof(DockConfig.OutlineThickness) or
@@ -1700,6 +1701,7 @@ public partial class SettingsWindow : Window, INotifyPropertyChanged
             Offset = source.Offset,
             AlignmentOffset = source.AlignmentOffset,
             DockOpacity = source.DockOpacity,
+            BackgroundEffect = source.BackgroundEffect,
             RoundedCorners = source.RoundedCorners,
             CornerRadius = source.CornerRadius,
             RoundedCornerTopLeft = source.RoundedCornerTopLeft,
@@ -1792,6 +1794,7 @@ public partial class SettingsWindow : Window, INotifyPropertyChanged
                 break;
             case SettingsCategory.Appearance:
                 Config.DockOpacity = data.DockOpacity;
+                Config.BackgroundEffect = data.BackgroundEffect;
                 Config.RoundedCorners = data.RoundedCorners;
                 Config.CornerRadius = data.CornerRadius;
                 Config.RoundedCornerTopLeft = data.RoundedCornerTopLeft;
@@ -2142,6 +2145,11 @@ public partial class SettingsWindow : Window, INotifyPropertyChanged
         ColorEmeraldGreenOption.Content = LocalizationService.Get(l, "ColorEmeraldGreen");
         ColorSunsetOrangeOption.Content = LocalizationService.Get(l, "ColorSunsetOrange");
         DockOpacityLabel.Text = LocalizationService.Get(l, "DockOpacity");
+        BackgroundEffectLabel.Text = LocalizationService.Get(l, "BackgroundEffect");
+        BackgroundEffectNoneOption.Content = LocalizationService.Get(l, "BackgroundEffectNone");
+        BackgroundEffectBlurOption.Content = LocalizationService.Get(l, "BackgroundEffectBlur");
+        BackgroundEffectAcrylicOption.Content = LocalizationService.Get(l, "BackgroundEffectAcrylic");
+        BackgroundEffectHintText.Text = LocalizationService.Get(l, "BackgroundEffectHint");
         OutlineSectionLabel.Text = LocalizationService.Get(l, "OutlineSection");
         ShowOutlineCheck.Content = LocalizationService.Get(l, "OutlineEnabled");
         OutlineEdgesLabel.Text = LocalizationService.Get(l, "OutlineEdgesLabel");

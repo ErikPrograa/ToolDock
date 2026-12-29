@@ -24,6 +24,7 @@ public sealed class DockPresetData
     public double AlignmentOffset { get; set; }
 
     public int DockOpacity { get; set; } = 60;
+    public DockBackgroundEffect BackgroundEffect { get; set; }
     public bool RoundedCorners { get; set; } = true;
     public double CornerRadius { get; set; } = 18;
     public bool RoundedCornerTopLeft { get; set; } = true;
@@ -75,6 +76,7 @@ public sealed class DockPresetData
             Offset = 0,
             AlignmentOffset = 0,
             DockOpacity = 60,
+            BackgroundEffect = DockBackgroundEffect.None,
             RoundedCorners = true,
             CornerRadius = DockConfig.GetCornerRadiusDefault(),
             RoundedCornerTopLeft = true,
@@ -126,6 +128,7 @@ public sealed class DockPresetData
             Offset = config.Offset,
             AlignmentOffset = config.AlignmentOffset,
             DockOpacity = config.DockOpacity,
+            BackgroundEffect = config.BackgroundEffect,
             RoundedCorners = config.RoundedCorners,
             CornerRadius = config.CornerRadius,
             RoundedCornerTopLeft = config.RoundedCornerTopLeft,
@@ -183,6 +186,7 @@ public sealed class DockPresetData
         config.Offset = Offset;
         config.AlignmentOffset = AlignmentOffset;
         config.DockOpacity = DockOpacity;
+        config.BackgroundEffect = BackgroundEffect;
         config.RoundedCorners = RoundedCorners;
         config.CornerRadius = CornerRadius;
         config.RoundedCornerTopLeft = RoundedCornerTopLeft;

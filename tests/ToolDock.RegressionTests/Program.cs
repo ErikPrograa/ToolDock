@@ -1,5 +1,6 @@
 using System.IO;
 using System.Reflection;
+using System.Runtime.InteropServices;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Windows;
@@ -31,7 +32,8 @@ internal static class Program
             ("Native window filters and visible-frame geometry", NativeAutoHideTests.Run),
             ("Instance configuration files stay separate from the other JSON", InstanceConfigFiles),
             ("Tray icon loads while another instance is starting", TrayIconDuringParallelStartup),
-            ("Closing Settings returns DPI measurements to the dock", SettingsReleasesDpiProvider)
+            ("Closing Settings returns DPI measurements to the dock", SettingsReleasesDpiProvider),
+            ("Dock background effect persistence and presets", BackgroundEffects)
         ];
 
         var failures = 0;
@@ -63,6 +65,36 @@ internal static class Program
         var (handle, owned) = ((IntPtr, bool))load.Invoke(null, null)!;
         Check(owned && handle != IntPtr.Zero, "The ToolDock icon is loaded, not the generic Windows one");
         Equal(1, directory.GetFiles("trayicon*").Length, "No temporary icon is left behind");
+    }
+
+    private static void BackgroundEffects()
+    {
+        var legacy = JsonSerializer.Deserialize<DockConfig>("""{"ConfigSchemaVersion":3,"DockOpacity":35}""")!;
+        Equal(DockBackgroundEffect.None, legacy.BackgroundEffect, "Configurations saved before the effect keep a plain background");
+        var oldPreset = JsonSerializer.Deserialize<DockPresetData>("""{"DockOpacity":35}""")!;
+        Equal(DockBackgroundEffect.None, oldPreset.BackgroundEffect, "Presets saved before the effect keep a plain background");
+
+        // The compositor asks for these interfaces; if COM cannot see them, acrylic silently stays off.
+        var effectType = typeof(MainWindow).Assembly.GetTypes().Single(type => type.Name == "GraphicsEffect");
+        var effect = Marshal.GetIUnknownForObject(Activator.CreateInstance(effectType, Guid.NewGuid(), IntPtr.Zero, Array.Empty<object>())!);
+        foreach (var iid in effectType.GetInterfaces().Select(type => type.GUID))
+        {
+            Equal(0, Marshal.QueryInterface(effect, in iid, out var pointer), "The acrylic effect is visible to COM");
+            Marshal.Release(pointer);
+        }
+
+        Marshal.Release(effect);
+
+        var config = new DockConfig { BackgroundEffect = DockBackgroundEffect.Acrylic };
+        Equal(DockBackgroundEffect.Acrylic,
+            JsonSerializer.Deserialize<DockConfig>(JsonSerializer.Serialize(config))!.BackgroundEffect, "Effect survives save/load");
+        var target = new DockConfig();
+        DockPresetData.FromConfig(config).ApplyTo(target);
+        Equal(DockBackgroundEffect.Acrylic, target.BackgroundEffect, "Presets carry the effect");
+        DockPresetReset.ApplyDefaultPreset(target);
+        Equal(DockBackgroundEffect.None, target.BackgroundEffect, "The default preset turns the effect off");
+        config.ResetAppearance();
+        Equal(DockBackgroundEffect.None, config.BackgroundEffect, "Appearance reset turns the effect off");
     }
 
     private static void SettingsReleasesDpiProvider()

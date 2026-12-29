@@ -23,6 +23,8 @@ internal static class User32
     public const int WS_EX_TOPMOST = 0x00000008;
     public const int WS_EX_TOOLWINDOW = 0x00000080;
     public const int WS_EX_APPWINDOW = 0x00040000;
+    public const int WS_EX_NOACTIVATE = 0x08000000;
+    public const int WS_EX_NOREDIRECTIONBITMAP = 0x00200000;
 
     // Hotkeys
     public const int WM_HOTKEY = 0x0312;
@@ -35,6 +37,7 @@ internal static class User32
     // Settings change
     public const int WM_SETTINGCHANGE = 0x001A;
     public const int WM_DISPLAYCHANGE = 0x007E;
+    public const int WM_WINDOWPOSCHANGED = 0x0047;
     public const int WM_DPICHANGED = 0x02E0;
     public const uint SPI_SETWORKAREA = 0x002F;
 
@@ -85,6 +88,7 @@ internal static class User32
 
     private const int DwmwaExtendedFrameBounds = 9;
     private const int DwmwaCloaked = 14;
+    private const int DwmwaUseHostBackdropBrush = 17;
     private const int DwmwaUseImmersiveDarkMode = 20;
     private const int DwmwaBorderColor = 34;
     private const int DwmwaCaptionColor = 35;
@@ -113,6 +117,15 @@ internal static class User32
             // dwmapi may not expose the caption color on older builds.
         }
     }
+
+    /// <summary>Lets the composition backdrop of a window see what is behind it.</summary>
+    public static void EnableHostBackdrop(IntPtr hwnd)
+    {
+        var enabled = 1;
+        Marshal.ThrowExceptionForHR(DwmSetWindowAttribute(hwnd, DwmwaUseHostBackdropBrush, ref enabled, sizeof(int)));
+    }
+
+    public static bool IsTopmost(IntPtr hwnd) => (GetWindowLong(hwnd, GWL_EXSTYLE) & WS_EX_TOPMOST) != 0;
 
     private static int ColorRef(int r, int g, int b) => r | (g << 8) | (b << 16);
 
@@ -173,6 +186,7 @@ internal static class User32
     [return: MarshalAs(UnmanagedType.Bool)]
     public static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
 
+    public const int SW_HIDE = 0;
     public const int SW_MAXIMIZE = 3;
     public const int SW_RESTORE = 9;
     public const uint GW_OWNER = 4;
